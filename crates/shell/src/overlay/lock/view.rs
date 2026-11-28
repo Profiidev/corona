@@ -11,8 +11,9 @@ use corona_components::animation::animation_duration;
 use corona_components::auth_screen::{AuthScreen, Purpose};
 use gpui_kit::{
   AnyWindowHandle, App, AppContext, BoxShadow, Context, Div, Dmabuf, Entity, FocusHandle,
-  InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, Size, Styled,
-  Window, black, component::ActiveTheme, div, ease_out_quint, prelude::FluentBuilder, px, relative,
+  InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, RenderImage, Size,
+  Styled, Window, black, component::ActiveTheme, div, ease_out_quint, img, prelude::FluentBuilder,
+  px, relative,
 };
 
 use crate::overlay::lock::{state::LockState, user};
@@ -26,7 +27,10 @@ pub(super) const ZOOM_SPEED: Duration = Duration::from_millis(500);
 #[derive(Clone)]
 pub struct Background {
   pub sharp: Arc<Dmabuf>,
-  pub blurred: Arc<Dmabuf>,
+  /// Drawn on the window itself rather than as a subsurface: Hyprland ignores
+  /// `wp_alpha_modifier_v1` on subsurfaces of `ext_session_lock_surface_v1`, so
+  /// a subsurface crossfade stays opaque. Already downscaled by `BLUR_SCALE`.
+  pub blurred: Option<Arc<RenderImage>>,
 }
 
 /// What a lock window shows over its screen
@@ -92,7 +96,9 @@ impl Lock {
 fn screen(background: Background, progress: f32, size: Size<Pixels>) -> Div {
   let scale = 1. - (1. - ZOOM) * progress;
   let inset = relative((1. - scale) / 2.);
-  let image = |image: Arc<Dmabuf>| FrameView::new(image).absolute().size_full();
+  let sharp = FrameView::new(background.sharp).absolute().size_full();
+  let blurred = background.blurred;
+  let show_sharp = blurred.is_none() || progress < 1.;
   // a gaussian from the screen edge across the gap and a bit into the zoomed
   // screen, hiding where it meets the blur behind
   let feather = size.width.max(size.height) * ((1. - scale) / 2. * FEATHER);
@@ -117,7 +123,9 @@ fn screen(background: Background, progress: f32, size: Size<Pixels>) -> Div {
     .absolute()
     .size_full()
     .bg(black())
-    .child(image(background.blurred.clone()))
+    .when_some(blurred.clone(), |d, blurred| {
+      d.child(img(blurred).absolute().size_full())
+    })
     .child(
       div()
         .absolute()
@@ -125,15 +133,10 @@ fn screen(background: Background, progress: f32, size: Size<Pixels>) -> Div {
         .top(inset)
         .w(relative(scale))
         .h(relative(scale))
-        .child(image(background.blurred))
-        // a canvas ignores its own opacity, a div passes it down
-        .child(
-          div()
-            .absolute()
-            .size_full()
-            .opacity(1. - progress)
-            .child(image(background.sharp)),
-        ),
+        .when(show_sharp, |d| d.child(sharp))
+        .when_some(blurred, |d, blurred| {
+          d.child(img(blurred).absolute().size_full().opacity(progress))
+        }),
     )
     .child(vignette)
     .child(
