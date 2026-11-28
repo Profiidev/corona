@@ -15,7 +15,7 @@ const FALLBACK_NAMES: [&str; 3] = [
 ];
 
 /// How many keys [`keys`] has slots for.
-const KEY_RANKS: usize = 5;
+const KEY_RANKS: usize = 6;
 
 /// Nix installs a binary as `.<name>-wrapped`, and a pipewire stream reports
 /// that as its `application.process.binary`. Nothing matches it as it stands.
@@ -48,6 +48,7 @@ fn keys(app: &App) -> [Option<String>; KEY_RANKS] {
     // A reverse-DNS appid is named by its last segment everywhere else.
     appid.rsplit('.').next().map(str::to_string),
     Some(appid),
+    app.steam_window_class(),
     app.startup_wm_class.as_deref().map(str::to_lowercase),
   ]
 }
@@ -164,6 +165,13 @@ fn lookup(name: &str, size: u16) -> Option<PathBuf> {
   path
 }
 
+/// Steam games report `WM_CLASS` as `steam_app_<id>`, while Steam and icon
+/// themes install their icons as `steam_icon_<id>`.
+fn steam_icon_name(name: &str) -> Option<String> {
+  let id = name.strip_prefix("steam_app_")?;
+  (!id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())).then(|| format!("steam_icon_{id}"))
+}
+
 /// Resolve the first of `names` anything answers to. Pass what is known, best
 /// first: an icon the app named itself, then its application name, then its
 /// binary.
@@ -172,7 +180,9 @@ pub fn icon_for_names<'n>(names: impl IntoIterator<Item = &'n str>, size: u16) -
     let name = undecorate(name).to_lowercase();
     // A name may already be an icon (`application.icon-name`), so try the theme
     // before asking which desktop entry the name belongs to.
-    lookup(&name, size).or_else(|| entry_icon(&name, size))
+    lookup(&name, size)
+      .or_else(|| entry_icon(&name, size))
+      .or_else(|| steam_icon_name(&name).and_then(|icon| lookup(&icon, size)))
   })
 }
 
@@ -313,6 +323,7 @@ mod tests {
         Some("my-bin".into()),
         Some("app".into()),
         Some("org.example.app".into()),
+        None,
         Some("myappclass".into()),
       ]
     );
@@ -321,6 +332,38 @@ mod tests {
     assert_eq!(bare[1], None);
     assert_eq!(bare[3].as_deref(), Some("org.example.app"));
     assert_eq!(bare[4], None);
+    assert_eq!(bare[5], None);
+  }
+
+  #[test]
+  fn steam_app_class_maps_to_icon_name_and_entry() {
+    assert_eq!(
+      steam_icon_name("steam_app_1962700").as_deref(),
+      Some("steam_icon_1962700")
+    );
+    assert_eq!(steam_icon_name("steam_app_"), None);
+    assert_eq!(steam_icon_name("steam_app_default"), None);
+    assert_eq!(steam_icon_name("steam"), None);
+
+    let steam_game = app(
+      "Subnautica 2",
+      "Subnautica 2",
+      &["steam", "steam://rungameid/1962700"],
+      None,
+    );
+    let entry = Entry {
+      icon: Some("steam_icon_1962700".into()),
+      name: Some("Subnautica 2".into()),
+    };
+    let names = rank(vec![(keys(&steam_game), entry)]);
+    assert_eq!(
+      names["steam_app_1962700"].icon.as_deref(),
+      Some("steam_icon_1962700")
+    );
+    assert_eq!(
+      names["steam_app_1962700"].name.as_deref(),
+      Some("Subnautica 2")
+    );
   }
 
   #[test]

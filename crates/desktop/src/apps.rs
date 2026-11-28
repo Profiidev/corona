@@ -42,11 +42,34 @@ pub struct AppAction {
 }
 
 impl App {
+  /// The `steam_app_<id>` window class for a Steam game desktop entry.
+  /// Steam writes `Exec=... steam://rungameid/<id>` and `Icon=steam_icon_<id>`
+  /// without setting `StartupWMClass=`.
+  pub(crate) fn steam_window_class(&self) -> Option<String> {
+    let id = self
+      .exec
+      .iter()
+      .find_map(|arg| {
+        arg
+          .strip_prefix("steam://rungameid/")
+          .or_else(|| arg.strip_prefix("steam://run/"))
+      })
+      .or_else(|| {
+        self
+          .icon
+          .as_deref()
+          .and_then(|icon| icon.strip_prefix("steam_icon_"))
+      })
+      .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))?;
+    Some(format!("steam_app_{id}"))
+  }
+
   /// Lowercased names a window or stream of this app may report
   pub fn window_classes(&self) -> Vec<String> {
     let mut classes = vec![self.id.to_lowercase()];
     classes.extend(self.id.rsplit('.').next().map(str::to_lowercase));
     classes.extend(self.startup_wm_class.as_deref().map(str::to_lowercase));
+    classes.extend(self.steam_window_class());
     classes.extend(
       self
         .exec
@@ -298,5 +321,42 @@ mod tests {
   #[test]
   fn terminal_from_config() {
     assert_eq!(terminal("kitty -e"), ["kitty", "-e"]);
+  }
+
+  #[test]
+  fn steam_entry_synthesizes_window_class() {
+    let e = entry(
+      "[Desktop Entry]\nType=Application\nName=Subnautica 2\nExec=steam steam://rungameid/1962700\nIcon=steam_icon_1962700\n",
+    );
+    let app = read(&e, &[]).unwrap();
+    assert_eq!(
+      app.steam_window_class().as_deref(),
+      Some("steam_app_1962700")
+    );
+    assert!(app.window_classes().contains(&"steam_app_1962700".into()));
+
+    let flatpak = entry(
+      "[Desktop Entry]\nType=Application\nName=Subnautica 2\nExec=flatpak run com.valvesoftware.Steam steam://run/1962700\n",
+    );
+    assert_eq!(
+      read(&flatpak, &[]).unwrap().steam_window_class().as_deref(),
+      Some("steam_app_1962700")
+    );
+
+    let icon_only = entry(
+      "[Desktop Entry]\nType=Application\nName=Subnautica 2\nExec=wrapper\nIcon=steam_icon_1962700\n",
+    );
+    assert_eq!(
+      read(&icon_only, &[])
+        .unwrap()
+        .steam_window_class()
+        .as_deref(),
+      Some("steam_app_1962700")
+    );
+
+    let invalid = entry(
+      "[Desktop Entry]\nType=Application\nName=Bad\nExec=steam steam://rungameid/abc\nIcon=steam_icon_xyz\n",
+    );
+    assert_eq!(read(&invalid, &[]).unwrap().steam_window_class(), None);
   }
 }
