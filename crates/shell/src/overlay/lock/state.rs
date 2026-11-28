@@ -536,22 +536,16 @@ fn open_screens<T, W: Copy>(
 fn background(frame: &Frame, sigma: f32) -> Result<Background> {
   let image = frame.read_all()?;
   let sharp = image.to_shm()?;
-  if sigma <= 0. {
-    return Ok(Background {
-      blurred: sharp.clone(),
-      sharp,
-    });
-  }
-  let small = imageops::resize(
-    &image,
-    (image.width() / BLUR_SCALE).max(1),
-    (image.height() / BLUR_SCALE).max(1),
-    FilterType::Triangle,
-  );
-  Ok(Background {
-    sharp,
-    blurred: imageops::fast_blur(&small, sigma).to_shm()?,
-  })
+  let blurred = (sigma > 0.).then(|| {
+    let small = imageops::resize(
+      &image,
+      (image.width() / BLUR_SCALE).max(1),
+      (image.height() / BLUR_SCALE).max(1),
+      FilterType::Triangle,
+    );
+    imageops::fast_blur(&small, sigma).to_gpui()
+  });
+  Ok(Background { sharp, blurred })
 }
 
 #[cfg(test)]
