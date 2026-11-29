@@ -51,9 +51,9 @@ expression: layout.snapshot
  337 +32  box x2
  338 +29  box x2
  345 +16  text
- 345 +40  icon
  347 +11  box x2
  358 +11  box
+ 361 +8   text
  367 +2   box
  373 +16  box
  374 +14  box
@@ -65,9 +65,9 @@ expression: layout.snapshot
  413 +32  box x2
  414 +29  box x2
  421 +16  text
- 421 +40  icon
  423 +11  box x2
  434 +11  box
+ 437 +8   text
  443 +2   box
  449 +16  box
  450 +14  box

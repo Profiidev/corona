@@ -145,6 +145,16 @@ fn app() -> (HeadlessAppContext, Painted) {
   (cx, frame)
 }
 
+/// Hides the machine's icon themes and caches, which would draw app icons on one host
+/// and a letter on another. Nextest runs each test in its own process.
+fn no_host_files() -> tempfile::TempDir {
+  let dir = tempfile::tempdir().unwrap();
+  for var in ["HOME", "XDG_DATA_HOME", "XDG_DATA_DIRS", "XDG_CACHE_HOME"] {
+    unsafe { std::env::set_var(var, dir.path()) };
+  }
+  dir
+}
+
 /// The page as its standalone panel draws it
 struct Host<P: ControlCenterPage> {
   page: Entity<P>,
@@ -167,6 +177,7 @@ fn check<P: ControlCenterPage>(
   setup: impl Fn(&mut App, &Connection),
   fill: impl Fn(&mut App),
 ) {
+  let _host = no_host_files();
   for locale in LOCALES {
     rust_i18n::set_locale(locale);
     let (mut cx, frame) = app();
@@ -512,7 +523,8 @@ mod fixture {
           10 + i,
           NodeType::Stream,
           "Playback",
-          ["Firefox", "Spotify", "Discord", "mpv", "Steam", "Zoom"][i as usize],
+          // no app the host has an icon for, CI has none
+          &format!("Corona Test App {i}"),
         )
       })
       .collect();
@@ -752,7 +764,7 @@ mod fixture {
   fn media(cx: &mut App, conn: &Connection) {
     let player = Player {
       name: "org.mpris.MediaPlayer2.spotify".into(),
-      identity: "Spotify".into(),
+      identity: "Corona Test Player".into(),
       status: PlaybackStatus::Playing,
       title: Some("A song title that is far too long to fit on one line of the card".into()),
       artists: vec![
@@ -784,7 +796,7 @@ mod fixture {
     let notification = |id: u32| {
       Notification {
       id,
-      app_name: ["Discord", "Firefox", "Thunderbird"][id as usize % 3].into(),
+      app_name: format!("Corona Test App {id}"),
       app_icon: String::new(),
       image: None,
       summary: format!("A notification summary number {id} that runs long"),
