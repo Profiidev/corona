@@ -46,7 +46,6 @@ impl PrintersPanel {
   pub(super) fn printers(&self, theme: &Theme, cx: &Context<'_, Self>) -> impl IntoElement {
     let printers = cx.printing().list_printers(cx);
     ListCard::new("printers-list", t!("app.printers.tab.printers"))
-      .scroll_after(1)
       .empty(
         printers
           .is_empty()

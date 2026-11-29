@@ -184,12 +184,19 @@ impl Render for BrightnessPanel {
         d.child(nightlight)
       })
       .when_some(
-        self.lights(theme, t!("app.brightness.displays"), displays(cx), cx),
+        self.lights(
+          theme,
+          "brightness-displays",
+          t!("app.brightness.displays"),
+          displays(cx),
+          cx,
+        ),
         |d, displays| d.child(displays),
       )
       .when_some(
         self.lights(
           theme,
+          "brightness-keyboard",
           t!("app.brightness.keyboard"),
           keyboard(cx).into_iter().collect(),
           cx,

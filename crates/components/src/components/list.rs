@@ -106,7 +106,11 @@ pub fn section(
     .children(rows)
 }
 
-/// A titled card whose rows scroll once there are more than `scroll_after`
+/// Shortest a shrinking [`ListCard`] gets: its title and a row and a bit, so it reads as a list
+const LIST_CARD_MIN_HEIGHT: f32 = 104.;
+
+/// A titled card that gives up height when the page runs short, once it has more
+/// than `scroll_after` rows, and scrolls them
 #[derive(IntoElement)]
 pub struct ListCard {
   id: ElementId,
@@ -121,7 +125,7 @@ impl ListCard {
     Self {
       id: id.into(),
       title: title.into(),
-      scroll_after: 2,
+      scroll_after: 1,
       empty: None,
       rows: Vec::new(),
     }
@@ -153,7 +157,7 @@ impl RenderOnce for ListCard {
       .w_full()
       .when_else(
         self.rows.len() > self.scroll_after,
-        |d| d.min_h(px(128.)),
+        |d| d.min_h(px(LIST_CARD_MIN_HEIGHT)),
         |d| d.flex_shrink_0(),
       )
       .gap_2()
