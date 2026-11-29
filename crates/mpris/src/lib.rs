@@ -154,6 +154,18 @@ pub async fn init(cx: &mut App, buses: &Buses) -> Result<()> {
   Ok(())
 }
 
+/// An Mpris global on `conn` with `players`, the first active, and no listener
+#[cfg(any(test, feature = "test-support"))]
+pub fn fake(cx: &mut App, conn: &Connection, players: Vec<Player>) {
+  let active = players.first().map(|p| p.name.clone());
+  let state = Mpris {
+    players: cx.new(|_| players),
+    active: cx.new(|_| active),
+    conn: conn.clone(),
+  };
+  cx.set_global(state);
+}
+
 async fn connect(cx: &mut App, conn: &Connection) -> Result<()> {
   let state = Mpris {
     players: cx.new(|_| Vec::new()),

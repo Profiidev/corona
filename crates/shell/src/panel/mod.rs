@@ -11,6 +11,8 @@ pub(crate) mod clipboard;
 pub(crate) mod disks;
 pub(crate) mod displays;
 pub(crate) mod hotspot;
+#[cfg(test)]
+mod layout_tests;
 pub(crate) mod media;
 pub(crate) mod network;
 pub(crate) mod notifications;

@@ -31,6 +31,18 @@ pub fn init(cx: &mut App, _: &Buses) -> Result<()> {
   Ok(())
 }
 
+/// A Pipewire global with no PipeWire thread behind it, its entities left for the
+/// test to fill
+#[cfg(any(test, feature = "test-support"))]
+pub fn fake(cx: &mut App) {
+  pipewire::init();
+  let (commands, _) = pipewire::channel::channel();
+  // the event sender is dropped, so the update loop ends right away
+  let (_, events) = flume::unbounded();
+  let pipewire = Pipewire::new(cx, commands, PipewireState::new(), events);
+  cx.set_global(pipewire);
+}
+
 fn start(cx: &mut App) -> Result<()> {
   let (event_tx, event_rx) = flume::unbounded();
   let (command_tx, state) = spawn(event_tx)?;

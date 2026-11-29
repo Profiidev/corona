@@ -108,6 +108,23 @@ impl Global for Idle {}
 /// Starts watching, `on_change(name, idle)` runs when the time named `name`
 /// passes without input (`true`) and when input follows (`false`).
 /// `session` serves the D-Bus idle inhibits.
+/// An Idle global watching nothing, for UI tests
+#[cfg(any(test, feature = "test-support"))]
+pub fn fake(cx: &mut App) {
+  let (timeouts, _) = channel().expect("an eventfd");
+  let idle = Idle {
+    events: cx.new(|_| IdleEvents),
+    stay_awake: cx.new(|_| false),
+    inhibited: cx.new(|_| false),
+    timeouts,
+    last_sent: Vec::new(),
+    wanted: Vec::new(),
+    screensaver: false,
+    expiry: None,
+  };
+  cx.set_global(idle);
+}
+
 pub fn start(
   cx: &mut App,
   session: &zbus::Connection,

@@ -215,6 +215,19 @@ pub async fn init(cx: &mut App, buses: &Buses) -> Result<()> {
   Ok(())
 }
 
+/// A Bluetooth global on `conn` showing `adapter` and `devices`, with no listener
+#[cfg(any(test, feature = "test-support"))]
+pub fn fake(cx: &mut App, conn: &Connection, adapter: Option<Adapter>, devices: Vec<Device>) {
+  let state = Bluetooth {
+    adapter: cx.new(|_| adapter),
+    devices: cx.new(|_| devices),
+    pairing_request: cx.new(|_| None),
+    scan: Arc::default(),
+    conn: conn.clone(),
+  };
+  cx.set_global(state);
+}
+
 async fn connect(cx: &mut App, conn: &Connection) -> Result<()> {
   let state = Bluetooth {
     adapter: cx.new(|_| None),

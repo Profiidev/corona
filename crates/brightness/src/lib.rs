@@ -241,6 +241,22 @@ pub fn init(cx: &mut App, buses: &Buses) -> Result<()> {
   Ok(())
 }
 
+/// A Brightness global on `conn` with no sysfs, DDC or nightlight behind it
+#[cfg(any(test, feature = "test-support"))]
+pub fn fake(cx: &mut App, conn: &Connection, displays: Vec<Display>, nightlight: Nightlight) {
+  let state = Brightness {
+    displays: cx.new(|_| displays),
+    ddcutil_available: false,
+    ddcutil_enabled: false,
+    nightlight: cx.new(|_| nightlight),
+    conn: conn.clone(),
+    ddc: None,
+    events: flume::unbounded().0,
+    nightlight_changes: flume::unbounded().0,
+  };
+  cx.set_global(state);
+}
+
 pub fn connect(cx: &mut App, conn: &Connection) -> Result<()> {
   let ddcutil_available = ddc::available();
   let ddcutil_enabled = cx.config().brightness.enable_ddcutil;
