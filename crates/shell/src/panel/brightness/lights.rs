@@ -1,15 +1,15 @@
 use corona_brightness::{BrightnessExt, DisplayKind, Unavailable};
+use corona_components::components::list::ListCard;
 use corona_power::PowerExt;
 use gpui_kit::{
-  App, Context, IntoElement, ParentElement, Styled,
+  App, Context, IntoElement, ParentElement, SharedString, Styled,
   assets::IconName,
-  base::StyledExt,
   component::{Icon, Sizable, Theme, slider::Slider},
   div,
 };
 use std::borrow::Cow;
 
-use crate::panel::brightness::{BrightnessPanel, KEYBOARD, card, display_name};
+use crate::panel::brightness::{BrightnessPanel, KEYBOARD, display_name};
 use rust_i18n::t;
 
 pub struct Light {
@@ -77,18 +77,15 @@ impl BrightnessPanel {
   pub fn lights(
     &self,
     theme: &Theme,
-    title: impl IntoElement,
+    id: &'static str,
+    title: impl Into<SharedString>,
     lights: Vec<Light>,
     cx: &Context<'_, Self>,
   ) -> Option<impl IntoElement> {
     if lights.is_empty() {
       return None;
     }
-    Some(
-      card(cx)
-        .child(div().text_sm().font_bold().child(title))
-        .children(lights.iter().map(|light| self.light(theme, light, cx))),
-    )
+    Some(ListCard::new(id, title).children(lights.iter().map(|light| self.light(theme, light, cx))))
   }
 
   fn light(&self, theme: &Theme, light: &Light, cx: &Context<'_, Self>) -> impl IntoElement {

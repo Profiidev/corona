@@ -189,6 +189,22 @@ pub async fn init(cx: &mut App, buses: &Buses) -> Result<()> {
   Ok(())
 }
 
+/// A Power global on `conn` with empty entities to fill, and no listener
+#[cfg(any(test, feature = "test-support"))]
+pub fn fake(cx: &mut App, conn: &Connection) -> Power {
+  let state = Power {
+    status: cx.new(|_| None),
+    battery: cx.new(|_| None),
+    devices: cx.new(|_| Vec::new()),
+    profiles: cx.new(|_| None),
+    keyboard_backlight: cx.new(|_| None),
+    sleep: cx.new(|_| SleepState::default()),
+    conn: conn.clone(),
+  };
+  cx.set_global(state.clone());
+  state
+}
+
 /// Only the backend, without the shell's UI, e.g. for the greeter
 pub async fn connect(cx: &mut App, conn: &Connection) -> Result<()> {
   let state = Power {

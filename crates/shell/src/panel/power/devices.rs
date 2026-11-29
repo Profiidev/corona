@@ -1,13 +1,13 @@
+use corona_components::components::list::ListCard;
 use corona_power::{BatteryLevel, BatteryType, PowerDevice, PowerExt};
 use gpui_kit::{
   Context, IntoElement, ParentElement, Styled,
   assets::IconName,
-  base::StyledExt,
   component::{Icon, Sizable, Theme},
   div,
 };
 
-use crate::panel::power::{PowerPanel, card};
+use crate::panel::power::PowerPanel;
 use rust_i18n::t;
 
 fn icon(kind: BatteryType) -> IconName {
@@ -48,14 +48,8 @@ impl PowerPanel {
     }
 
     Some(
-      card(cx)
-        .child(
-          div()
-            .text_sm()
-            .font_bold()
-            .child(t!("app.power.connected_devices")),
-        )
-        .children(devices.iter().map(|device| {
+      ListCard::new("power-devices", t!("app.power.connected_devices")).children(
+        devices.iter().map(|device| {
           div()
             .flex()
             .w_full()
@@ -79,7 +73,8 @@ impl PowerPanel {
                 .text_color(theme.colors.muted_foreground)
                 .child(charge(device)),
             )
-        })),
+        }),
+      ),
     )
   }
 }

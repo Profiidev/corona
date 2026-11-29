@@ -1,0 +1,21 @@
+---
+source: crates/shell/src/panel/layout_tests.rs
+expression: layout.snapshot
+---
+  16 +32  box
+  56 +24  box x3
+  58 +21  box x4
+  88 +57  box
+  90 +54  box x2
+ 153 +126 box
+ 155 +123 box x2
+ 162 +24  box
+ 162 +32  box
+ 287 +126 box
+ 288 +123 box x2
+ 296 +24  box
+ 296 +32  box
+ 420 +72  box
+ 422 +71  box x2
+ 429 +24  box
+ 429 +32  box

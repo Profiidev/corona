@@ -65,6 +65,23 @@ pub fn init(cx: &mut App, _: &Buses) -> Result<()> {
   Ok(())
 }
 
+/// A SystemMonitor showing `info` and `sample`, with no sampler behind it
+#[cfg(any(test, feature = "test-support"))]
+pub fn fake(cx: &mut App, info: SystemInfo, sample: Sample) {
+  let mut history = History::default();
+  for _ in 0..HISTORY {
+    history.push(&sample, HISTORY);
+  }
+  let state = SystemMonitor {
+    info: cx.new(|_| Some(info)),
+    sample: cx.new(|_| Some(sample)),
+    history: cx.new(|_| history),
+    interval: cx.new(|_| Duration::from_secs(1)),
+    intervals: flume::unbounded().0,
+  };
+  cx.set_global(state);
+}
+
 fn start(cx: &mut App) -> Result<()> {
   let (intervals, intervals_rx) = flume::unbounded();
   let (updates_tx, updates) = flume::unbounded();

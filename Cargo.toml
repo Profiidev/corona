@@ -219,6 +219,7 @@ libc = "0.2"
 notify = "8.2.1"
 rustix = "1.1.6"
 tempfile = "3.27.0"
+insta = "1.49.0"
 
 # Media, text, encoding, crypto, and utilities
 base64 = "0.23"

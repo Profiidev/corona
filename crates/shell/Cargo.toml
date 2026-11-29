@@ -65,3 +65,13 @@ tempfile.workspace = true
 corona_surface = { workspace = true, features = ["test-support"] }
 corona_network_manager = { workspace = true, features = ["test-support"] }
 corona_utils = { workspace = true, features = ["test-support"] }
+corona_pipewire = { workspace = true, features = ["test-support"] }
+corona_brightness = { workspace = true, features = ["test-support"] }
+corona_sysinfo = { workspace = true, features = ["test-support"] }
+corona_idle = { workspace = true, features = ["test-support"] }
+corona_mpris = { workspace = true, features = ["test-support"] }
+corona_bluez = { workspace = true, features = ["test-support"] }
+corona_power = { workspace = true, features = ["test-support"] }
+gpui_wgpu.workspace = true
+insta.workspace = true
+image.workspace = true
