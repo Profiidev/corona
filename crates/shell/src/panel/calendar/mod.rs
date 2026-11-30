@@ -47,8 +47,15 @@ impl ControlCenterPage for CalendarPanel {
   }
 }
 
+#[cfg(not(test))]
 fn today() -> Date {
   Zoned::now().date()
+}
+
+/// Fixed so the today highlight sits in the same grid cell on every run
+#[cfg(test)]
+fn today() -> Date {
+  jiff::civil::date(2026, 11, 29)
 }
 
 fn gmt_offset(seconds: i32) -> String {
