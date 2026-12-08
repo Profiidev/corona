@@ -236,10 +236,19 @@ pub(crate) fn clear_cache() {
   let _ = std::fs::remove_dir_all(cache_dir());
 }
 
+#[cfg(not(any(test, feature = "test-support")))]
 fn cache_dir() -> PathBuf {
   dirs::runtime_dir()
     .unwrap_or_else(std::env::temp_dir)
     .join("corona")
+    .join("notifications")
+}
+
+/// one per test process, so `clear_cache` in a parallel test never deletes another one's pictures
+#[cfg(any(test, feature = "test-support"))]
+fn cache_dir() -> PathBuf {
+  std::env::temp_dir()
+    .join(format!("corona-test-{}", std::process::id()))
     .join("notifications")
 }
 
