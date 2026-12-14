@@ -1,7 +1,19 @@
 diff --git a/crates/gpui_linux/src/linux/wayland/clipboard.rs b/crates/gpui_linux/src/linux/wayland/clipboard.rs
---- a/crates/gpui_linux/src/linux/wayland/clipboard.rs
-+++ b/crates/gpui_linux/src/linux/wayland/clipboard.rs
-@@ -180,8 +180,29 @@
+--- a/crates/gpui_platform_linux/src/linux/wayland/client.rs
++++ b/crates/gpui_platform_linux/src/linux/wayland/client.rs
+@@ -1598,6 +1598,9 @@
+             for mime_type in TEXT_MIME_TYPES {
+                 data_source.offer(mime_type.to_string());
+             }
++            for mime_type in state.clipboard.image_mime_types() {
++                data_source.offer(mime_type.to_string());
++            }
+             data_source.offer(state.clipboard.self_mime());
+             data_device.set_selection(Some(&data_source), serial.as_raw());
+         }
+--- a/crates/gpui_platform_linux/src/linux/wayland/clipboard.rs
++++ b/crates/gpui_platform_linux/src/linux/wayland/clipboard.rs
+@@ -174,8 +174,29 @@
          self.self_mime.clone()
      }
  
@@ -33,16 +45,3 @@ diff --git a/crates/gpui_linux/src/linux/wayland/clipboard.rs b/crates/gpui_linu
              self.send_bytes(fd, text.as_bytes().to_owned());
          }
      }
-diff --git a/crates/gpui_linux/src/linux/wayland/client.rs b/crates/gpui_linux/src/linux/wayland/client.rs
---- a/crates/gpui_linux/src/linux/wayland/client.rs
-+++ b/crates/gpui_linux/src/linux/wayland/client.rs
-@@ -1429,6 +1429,9 @@
-             for mime_type in TEXT_MIME_TYPES {
-                 data_source.offer(mime_type.to_string());
-             }
-+            for mime_type in state.clipboard.image_mime_types() {
-+                data_source.offer(mime_type.to_string());
-+            }
-             data_source.offer(state.clipboard.self_mime());
-             data_device.set_selection(Some(&data_source), serial.as_raw());
-         }

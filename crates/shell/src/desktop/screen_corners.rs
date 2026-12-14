@@ -3,20 +3,18 @@
 
 use std::collections::HashSet;
 
-use anyhow::Result;
 use corona_config::ConfigProvider;
 use corona_surface::{
   overlay::{layer_options, root},
-  per_display::PerDisplay,
+  per_display::{Opening, PerDisplay, erased},
 };
 use gpui_kit::{
-  AnyWindowHandle, App, AppContext, Context, DisplayId, IntoElement, PathBuilder, Pixels, Render,
-  Size, Styled, Window, canvas,
+  App, AppContext, Context, DisplayId, IntoElement, PathBuilder, Pixels, Render, Size, Styled,
+  Window, canvas,
   component::ActiveTheme,
   layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions},
   point, px,
 };
-use tracing::error;
 
 const NAMESPACE: &str = "corona_screen_corner";
 
@@ -32,7 +30,7 @@ pub fn init(cx: &mut App) {
   PerDisplay::follow(cx, |c| (c.theme.clone(), c.bar.clone()), open);
 }
 
-fn open(cx: &mut App) -> Option<impl Fn(&mut App, DisplayId) -> Vec<AnyWindowHandle> + use<>> {
+fn open(cx: &mut App) -> Option<impl Fn(&mut App, DisplayId) -> Vec<Opening> + use<>> {
   if !cx.config().theme.screen_corners {
     return None;
   }
@@ -43,11 +41,7 @@ fn open(cx: &mut App) -> Option<impl Fn(&mut App, DisplayId) -> Vec<AnyWindowHan
   Some(move |cx: &mut App, display| {
     corners
       .iter()
-      .filter_map(|corner| {
-        create(*corner, radius, display, cx)
-          .inspect_err(|e| error!("failed to create screen corner: {e:#}"))
-          .ok()
-      })
+      .map(|corner| create(*corner, radius, display, cx))
       .collect()
   })
 }
@@ -60,13 +54,8 @@ fn free_corners(bars: impl Iterator<Item = Anchor> + Clone) -> Vec<Anchor> {
     .collect()
 }
 
-fn create(
-  corner: Anchor,
-  radius: Pixels,
-  display: DisplayId,
-  cx: &mut App,
-) -> Result<AnyWindowHandle> {
-  let handle = cx.open_window(
+fn create(corner: Anchor, radius: Pixels, display: DisplayId, cx: &mut App) -> Opening {
+  let opening = cx.open_window(
     layer_options(
       LayerShellOptions {
         anchor: corner,
@@ -81,14 +70,14 @@ fn create(
       Some(display),
       Size::new(radius, radius),
     ),
-    |window, cx| {
+    move |window, cx| {
       // clicks go through to what is below
       window.set_input_region(Some(&[]));
       let view = cx.new(|_| Corner { corner });
       root(view, window, cx)
     },
-  )?;
-  Ok(handle.into())
+  );
+  erased(opening, cx)
 }
 
 struct Corner {

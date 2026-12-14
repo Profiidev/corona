@@ -255,30 +255,28 @@ mod tests {
     setup(FakeCompositor::default(), cx);
     cx.update(|cx| cx.set_global(LockState::default()));
 
-    let (keys, login) = cx.update(|cx| {
-      let mut keys = None;
-      let login = cx
-        .open_window(WindowOptions::default(), |window, cx| {
-          let view = cx.new(|cx| Keys {
-            focus: cx.focus_handle(),
-            typed: Vec::new(),
-          });
-          let focus = view.read(cx).focus.clone();
-          window.focus(&focus, cx);
-          keys = Some(view.clone());
-          view
-        })
-        .unwrap();
-      (keys.unwrap(), login)
+    let (keys, opening) = cx.update(|cx| {
+      let keys = cx.new(|cx| Keys {
+        focus: cx.focus_handle(),
+        typed: Vec::new(),
+      });
+      let view = keys.clone();
+      let opening = cx.open_window(WindowOptions::default(), move |window, cx| {
+        let focus = view.read(cx).focus.clone();
+        window.focus(&focus, cx);
+        view
+      });
+      (keys, opening)
     });
-    let other = cx.update(|cx| {
-      cx.open_window(WindowOptions::default(), |window, cx| {
+    let login = cx.foreground_executor().block_test(opening).unwrap();
+    let opening = cx.update(|cx| {
+      cx.open_window(WindowOptions::default(), move |window, cx| {
         let view = cx.new(|cx| Lock::new(None, Some(login.into()), window, cx));
         window.focus(&view.read(cx).focus_handle(cx), cx);
         view
       })
-      .unwrap()
     });
+    let other = cx.foreground_executor().block_test(opening).unwrap();
     cx.run_until_parked();
 
     cx.simulate_keystrokes(other.into(), "a b enter");

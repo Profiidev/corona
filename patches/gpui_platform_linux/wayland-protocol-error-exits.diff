@@ -1,7 +1,7 @@
 diff --git a/crates/gpui_linux/src/linux/platform.rs b/crates/gpui_linux/src/linux/platform.rs
---- a/crates/gpui_linux/src/linux/platform.rs
-+++ b/crates/gpui_linux/src/linux/platform.rs
-@@ -668,9 +668,7 @@
+--- a/crates/gpui_platform_linux/src/linux/platform.rs
++++ b/crates/gpui_platform_linux/src/linux/platform.rs
+@@ -667,9 +667,7 @@
              .borrow_mut()
              .take()
              .expect("App is already running");
@@ -12,7 +12,7 @@ diff --git a/crates/gpui_linux/src/linux/platform.rs b/crates/gpui_linux/src/lin
  
          let quit = self.with_common(|common| common.callbacks.quit.take());
          if let Some(mut fun) = quit {
-@@ -678,6 +676,13 @@
+@@ -677,6 +675,13 @@
          }
          #[cfg(feature = "x11")]
          crate::linux::wait_for_clipboard_handovers();
@@ -26,11 +26,10 @@ diff --git a/crates/gpui_linux/src/linux/platform.rs b/crates/gpui_linux/src/lin
      }
  
      fn quit(&self) {
-diff --git a/crates/gpui_linux/src/linux/wayland/client.rs b/crates/gpui_linux/src/linux/wayland/client.rs
---- a/crates/gpui_linux/src/linux/wayland/client.rs
-+++ b/crates/gpui_linux/src/linux/wayland/client.rs
+--- a/crates/gpui_platform_linux/src/linux/wayland/client.rs
++++ b/crates/gpui_platform_linux/src/linux/wayland/client.rs
 @@ -23,7 +23,7 @@
- use gpui_util::ResultExt as _;
+ use gpui_util::{ResultExt as _, collections::FxHashMap};
  use http_client::Url;
  use smallvec::SmallVec;
 -use wayland_backend::client::ObjectId;
@@ -46,8 +45,8 @@ diff --git a/crates/gpui_linux/src/linux/wayland/client.rs b/crates/gpui_linux/s
 +    Connection, Dispatch, DispatchError, Proxy, QueueHandle, delegate_noop,
      protocol::{
          wl_buffer, wl_compositor, wl_keyboard, wl_pointer, wl_registry, wl_seat, wl_shm,
-         wl_shm_pool, wl_surface, wl_touch,
-@@ -1263,9 +1263,17 @@
+         wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface, wl_touch,
+@@ -1292,9 +1292,17 @@
              .log_err();
  
          client.register_source(

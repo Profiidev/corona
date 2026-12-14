@@ -82,7 +82,7 @@ pub struct DisksLog {
 impl Global for DisksLog {}
 
 pub fn now() -> String {
-  jiff::Zoned::now().strftime("%H:%M").to_string()
+  jiff::ZonedDateTime::now().strftime("%H:%M").to_string()
 }
 
 pub fn init(cx: &mut App) {

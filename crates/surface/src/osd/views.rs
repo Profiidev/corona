@@ -221,12 +221,12 @@ mod tests {
   }
 
   fn draw(cx: &mut TestAppContext, view: impl Fn(&App) -> Div + 'static) {
-    let handle = cx.update(|cx| {
+    let opening = cx.update(|cx| {
       cx.open_window(WindowOptions::default(), |_, cx| {
         cx.new(|_| View(Box::new(view)))
       })
-      .unwrap()
     });
+    let handle = cx.foreground_executor().block_test(opening).unwrap();
     cx.update_window(handle.into(), |_, window, cx| window.render_frame(cx))
       .unwrap();
   }

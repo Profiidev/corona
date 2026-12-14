@@ -96,11 +96,9 @@ pub(crate) mod test_support {
 
   /// A plain window to parent popups on
   pub fn plain_window(cx: &mut TestAppContext) -> AnyWindowHandle {
-    cx.update(|cx| {
-      cx.open_window(WindowOptions::default(), |_, cx| cx.new(|_| Empty))
-        .unwrap()
-        .into()
-    })
+    let opening =
+      cx.update(|cx| cx.open_window(WindowOptions::default(), |_, cx| cx.new(|_| Empty)));
+    cx.foreground_executor().block_test(opening).unwrap().into()
   }
 
   macro_rules! dummy {

@@ -184,23 +184,18 @@ mod tests {
   }
 
   fn open(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<DashboardPanel>) {
-    cx.update(|cx| {
+    let opening = cx.update(|cx| {
       gpui_kit::init(cx);
       let mut config = corona_config::Config::default();
       config.control_center.quick_actions = vec!["p:tile".into()];
       config.control_center.sliders = vec!["p:slider".into()];
       config.control_center.cards = vec!["p:card".into()];
       cx.set_global(config);
-      let mut panel = None;
-      let window = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-        let view = cx.new(|cx| DashboardPanel::init(window, cx));
-        panel = Some(view.clone());
-        view
+      gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+        cx.new(|cx| DashboardPanel::init(window, cx))
       })
-      .unwrap()
-      .0;
-      (window, panel.unwrap())
-    })
+    });
+    cx.foreground_executor().block_test(opening).unwrap()
   }
 
   fn has(window: AnyWindowHandle, id: &'static str, cx: &mut TestAppContext) -> bool {

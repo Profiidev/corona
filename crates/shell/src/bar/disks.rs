@@ -56,15 +56,14 @@ mod tests {
       Udisks::fake(cx, &conn, vec![drive], vec![], vec![]);
       init_disks(cx);
     });
-    let (window, _) = cx
-      .update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
-          cx.new(|cx| {
-            IdlePageButton::<DisksPanel>::init(cx, Uuid::nil(), IdleOptions { hide_when_idle })
-          })
+    let opening = cx.update(|cx| {
+      gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+        cx.new(|cx| {
+          IdlePageButton::<DisksPanel>::init(cx, Uuid::nil(), IdleOptions { hide_when_idle })
         })
       })
-      .unwrap();
+    });
+    let (window, _) = cx.foreground_executor().block_test(opening).unwrap();
     cx.update_window(window, |_, window, cx| {
       window.render_frame(cx);
       window.try_find("disks-button").is_some()

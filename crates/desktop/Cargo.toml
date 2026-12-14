@@ -13,10 +13,8 @@ anyhow.workspace = true
 dirs.workspace = true
 freedesktop-desktop-entry.workspace = true
 corona-freedesktop-icons.workspace = true
-gpui-kit.workspace = true
 
 [dev-dependencies]
 corona_utils = { workspace = true, features = ["test-support"] }
-gpui-kit = { workspace = true, features = ["test-support"] }
 serde_json.workspace = true
 tempfile.workspace = true

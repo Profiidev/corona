@@ -1,6 +1,6 @@
 diff --git a/crates/gpui_linux/src/linux/display_connection.rs b/crates/gpui_linux/src/linux/display_connection.rs
---- a/crates/gpui_linux/src/linux/display_connection.rs
-+++ b/crates/gpui_linux/src/linux/display_connection.rs
+--- a/crates/gpui_platform_linux/src/linux/display_connection.rs
++++ b/crates/gpui_platform_linux/src/linux/display_connection.rs
 @@ -154,6 +154,29 @@
          dispatch!(self, connection => connection.window_stack(), headless => None)
      }
@@ -31,10 +31,9 @@ diff --git a/crates/gpui_linux/src/linux/display_connection.rs b/crates/gpui_lin
      pub(crate) fn set_cursor_style(&self, style: CursorStyle) {
          dispatch!(self, connection => connection.set_cursor_style(style), headless => ())
      }
-diff --git a/crates/gpui_linux/src/linux/platform.rs b/crates/gpui_linux/src/linux/platform.rs
---- a/crates/gpui_linux/src/linux/platform.rs
-+++ b/crates/gpui_linux/src/linux/platform.rs
-@@ -739,6 +739,14 @@
+--- a/crates/gpui_platform_linux/src/linux/platform.rs
++++ b/crates/gpui_platform_linux/src/linux/platform.rs
+@@ -807,6 +807,14 @@
          self.connection.borrow().open_window(handle, options)
      }
  
@@ -49,12 +48,11 @@ diff --git a/crates/gpui_linux/src/linux/platform.rs b/crates/gpui_linux/src/lin
      fn open_url(&self, url: &str) {
          self.connection.borrow().open_uri(url);
      }
-diff --git a/crates/gpui_linux/src/linux/wayland/client.rs b/crates/gpui_linux/src/linux/wayland/client.rs
---- a/crates/gpui_linux/src/linux/wayland/client.rs
-+++ b/crates/gpui_linux/src/linux/wayland/client.rs
-@@ -41,6 +41,9 @@
-         wl_shm_pool, wl_surface, wl_touch,
-     },
+--- a/crates/gpui_platform_linux/src/linux/wayland/client.rs
++++ b/crates/gpui_platform_linux/src/linux/wayland/client.rs
+@@ -44,6 +44,9 @@
+ use wayland_protocols::ext::background_effect::v1::client::{
+     ext_background_effect_manager_v1, ext_background_effect_surface_v1,
  };
 +use wayland_protocols::ext::session_lock::v1::client::{
 +    ext_session_lock_manager_v1, ext_session_lock_surface_v1, ext_session_lock_v1,
@@ -62,15 +60,15 @@ diff --git a/crates/gpui_linux/src/linux/wayland/client.rs b/crates/gpui_linux/s
  use wayland_protocols::wp::pointer_gestures::zv1::client::{
      zwp_pointer_gesture_pinch_v1, zwp_pointer_gestures_v1,
  };
-@@ -106,6 +109,7 @@
+@@ -109,6 +112,7 @@
      PlatformFrameSignal, PlatformInput, PlatformKeyboardLayout, PlatformWindow, Point, ScrollDelta,
      ScrollEvent, ScrollSource, SharedString, Size, TouchPhase, WindowButtonLayout, WindowKind,
      WindowParams, point, px, size,
 +    session_lock::{SessionLockNotSupportedError, SessionLockRefusedError},
  };
- use gpui_wgpu::{CompositorGpuHint, GpuContext};
+ use gpui_renderer_wgpu::{CompositorGpuHint, GpuContext};
  use wayland_protocols::wp::linux_dmabuf::zv1::client::{
-@@ -261,6 +265,7 @@
+@@ -264,6 +268,7 @@
          Option<wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1>,
      pub decoration_manager: Option<zxdg_decoration_manager_v1::ZxdgDecorationManagerV1>,
      pub layer_shell: Option<zwlr_layer_shell_v1::ZwlrLayerShellV1>,
@@ -78,7 +76,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/client.rs b/crates/gpui_linux/s
      pub kde_blur_manager: Option<org_kde_kwin_blur_manager::OrgKdeKwinBlurManager>,
      pub background_effects_manager:
          Option<ext_background_effect_manager_v1::ExtBackgroundEffectManagerV1>,
-@@ -281,6 +286,7 @@
+@@ -286,6 +291,7 @@
          let dialog_v = XdgWmDialogV1::interface().version;
          Ok(Globals {
              activation: globals.bind(&qh, 1..=1, ()).ok(),
@@ -86,10 +84,10 @@ diff --git a/crates/gpui_linux/src/linux/wayland/client.rs b/crates/gpui_linux/s
              compositor: globals
                  .bind(
                      &qh,
-@@ -381,6 +387,13 @@
-     wl_outputs: HashMap<ObjectId, wl_output::WlOutput>,
+@@ -395,6 +401,13 @@
+     wl_outputs: FxHashMap<ObjectId, wl_output::WlOutput>,
      // Registry global names of the outputs, for `global_remove`.
-     output_globals: HashMap<u32, ObjectId>,
+     output_globals: FxHashMap<u32, ObjectId>,
 +    session_lock: Option<ext_session_lock_v1::ExtSessionLockV1>,
 +    /// Whether the compositor has sent `locked`. `unlock_and_destroy` before that is an
 +    /// `invalid_unlock` protocol error — such a lock must be plainly destroyed instead.
@@ -100,17 +98,17 @@ diff --git a/crates/gpui_linux/src/linux/wayland/client.rs b/crates/gpui_linux/s
      keyboard_layout: LinuxKeyboardLayout,
      keymap_state: Option<xkb::State>,
      compose_state: Option<xkb::compose::State>,
-@@ -1058,6 +1071,9 @@
+@@ -1105,6 +1118,9 @@
              composing: false,
              last_ime_cursor_rectangle: None,
-             outputs: HashMap::default(),
+             outputs: FxHashMap::default(),
 +            session_lock: None,
 +            session_locked: false,
 +            session_lock_tx: None,
              in_progress_outputs,
+             output_globals,
              wl_outputs,
-             windows: HashMap::default(),
-@@ -1266,6 +1282,41 @@
+@@ -1343,6 +1359,41 @@
          sources_rx
      }
  
@@ -152,7 +150,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/client.rs b/crates/gpui_linux/s
      pub(crate) fn open_window(
          &self,
          handle: AnyWindowHandle,
-@@ -1321,6 +1372,7 @@
+@@ -1398,6 +1449,7 @@
              parent,
              popup_grab,
              target_output,
@@ -160,7 +158,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/client.rs b/crates/gpui_linux/s
          )?;
  
          if window.0.toplevel().is_some() {
-@@ -1820,6 +1872,68 @@
+@@ -1901,6 +1953,68 @@
      }
  }
  
@@ -229,10 +227,9 @@ diff --git a/crates/gpui_linux/src/linux/wayland/client.rs b/crates/gpui_linux/s
  impl Dispatch<zwlr_layer_surface_v1::ZwlrLayerSurfaceV1, ObjectId> for WaylandClientStatePtr {
      fn event(
          this: &mut Self,
-diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/src/linux/wayland/window.rs
---- a/crates/gpui_linux/src/linux/wayland/window.rs
-+++ b/crates/gpui_linux/src/linux/wayland/window.rs
-@@ -18,6 +18,9 @@
+--- a/crates/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/crates/gpui_platform_linux/src/linux/wayland/window.rs
+@@ -19,6 +19,9 @@
      Proxy,
      protocol::{wl_callback, wl_output, wl_seat, wl_surface},
  };
@@ -242,7 +239,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/s
  use wayland_protocols::ext::background_effect::v1::client::ext_background_effect_surface_v1;
  use wayland_protocols::wp::viewporter::client::wp_viewport;
  use wayland_protocols::xdg::decoration::zv1::client::zxdg_toplevel_decoration_v1;
-@@ -149,6 +152,11 @@
+@@ -154,6 +157,11 @@
      Xdg(WaylandXdgSurfaceState),
      LayerShell(WaylandLayerSurfaceState),
      Popup(WaylandPopupSurfaceState),
@@ -254,7 +251,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/s
  }
  
  impl WaylandSurfaceState {
-@@ -159,6 +167,7 @@
+@@ -164,6 +172,7 @@
          parent: Option<WaylandWindowStatePtr>,
          popup_grab: Option<(u32, wl_seat::WlSeat)>,
          target_output: Option<wl_output::WlOutput>,
@@ -262,7 +259,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/s
      ) -> anyhow::Result<Self> {
          // For layer_shell windows, create a layer surface instead of an xdg surface
          if let WindowKind::LayerShell(options) = &params.kind {
-@@ -206,6 +215,26 @@
+@@ -216,6 +225,26 @@
              }));
          }
  
@@ -289,7 +286,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/s
          if let WindowKind::AnchoredPopup(options) = &params.kind {
              let Some(parent) = parent.as_ref() else {
                  return Err(anyhow::anyhow!("popup parent window not found"));
-@@ -386,6 +415,12 @@
+@@ -396,6 +425,12 @@
              WaylandSurfaceState::Popup(WaylandPopupSurfaceState { xdg_surface, .. }) => {
                  xdg_surface.ack_configure(serial);
              }
@@ -302,7 +299,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/s
          }
      }
  
-@@ -413,7 +448,7 @@
+@@ -423,7 +458,7 @@
              WaylandSurfaceState::Popup(WaylandPopupSurfaceState { xdg_surface, .. }) => {
                  Some(xdg_surface)
              }
@@ -311,7 +308,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/s
          }
      }
  
-@@ -434,6 +469,8 @@
+@@ -444,6 +479,8 @@
              }
              // The layer-shell requested size is independent of the configured drawable size.
              WaylandSurfaceState::LayerShell(_) => {}
@@ -320,7 +317,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/s
              WaylandSurfaceState::Popup(WaylandPopupSurfaceState { xdg_surface, .. }) => {
                  xdg_surface.set_window_geometry(x, y, width, height);
              }
-@@ -510,6 +547,14 @@
+@@ -533,6 +570,14 @@
  
      fn destroy(&mut self) {
          match self {
@@ -335,7 +332,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/s
              WaylandSurfaceState::Xdg(WaylandXdgSurfaceState {
                  xdg_surface,
                  toplevel,
-@@ -841,8 +886,10 @@
+@@ -875,8 +920,10 @@
          parent: Option<WaylandWindowStatePtr>,
          popup_grab: Option<(u32, wl_seat::WlSeat)>,
          target_output: Option<wl_output::WlOutput>,
@@ -346,7 +343,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/s
          let surface_state = WaylandSurfaceState::new(
              &surface,
              &globals,
-@@ -850,6 +897,7 @@
+@@ -884,6 +931,7 @@
              parent.clone(),
              popup_grab,
              target_output,
@@ -354,8 +351,8 @@ diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/s
          )?;
  
          if let Some(fractional_scale_manager) = globals.fractional_scale_manager.as_ref() {
-@@ -882,8 +930,12 @@
-             scheduled_frame_at: Rc::new(Cell::new(None)),
+@@ -915,8 +963,12 @@
+             frame_ping,
          });
  
 -        // Kick things off
@@ -369,7 +366,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/s
  
          Ok((this, surface.id()))
      }
-@@ -1366,6 +1418,37 @@
+@@ -1415,6 +1467,37 @@
          }
      }
  

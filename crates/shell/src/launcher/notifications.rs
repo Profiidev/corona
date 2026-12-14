@@ -22,7 +22,7 @@ use crate::ipc::notifications::{ClearHistory, DismissToasts, Dnd, DoNotDisturb};
 /// `time` in the local zone, as `pattern` formats it
 fn when(time: std::time::SystemTime, pattern: &str) -> String {
   jiff::Timestamp::try_from(time)
-    .map(|ts| i18n::format_time(pattern, &ts.to_zoned(jiff::tz::TimeZone::system())))
+    .map(|ts| i18n::format_time(pattern, &ts.to_zoned_datetime(jiff::tz::TimeZone::system())))
     .unwrap_or_default()
 }
 

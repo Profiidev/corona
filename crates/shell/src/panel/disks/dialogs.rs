@@ -490,7 +490,7 @@ impl Dialog {
         let name = format!(
           "{}-{}.img",
           target.device.trim_start_matches("/dev/").replace('/', "-"),
-          jiff::Zoned::now().strftime("%Y%m%d-%H%M%S")
+          jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S")
         );
         this.path = Some(home().join("Backups").join(name));
         this.checks.insert("compress", true);

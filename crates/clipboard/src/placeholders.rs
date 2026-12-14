@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use jiff::{Span, Zoned};
+use jiff::{Span, ZonedDateTime};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Placeholder {
@@ -161,7 +161,7 @@ fn collect(
 
 /// What placeholders read from
 pub struct Env<'a> {
-  pub now: Zoned,
+  pub now: ZonedDateTime,
   pub clipboard: &'a dyn Fn(usize) -> Option<String>,
   pub selection: Option<String>,
   /// Argument values by name, unnamed ones as `argument 1`, `argument 2`
@@ -225,7 +225,7 @@ fn strftime(pattern: &str) -> String {
   out
 }
 
-fn shifted(now: &Zoned, offset: Option<&String>) -> Option<Zoned> {
+fn shifted(now: &ZonedDateTime, offset: Option<&String>) -> Option<ZonedDateTime> {
   let Some(offset) = offset else {
     return Some(now.clone());
   };

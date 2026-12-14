@@ -68,7 +68,7 @@ fn qr_view(text: String) -> Result<Outcome> {
           .resolved_directory()
           .context("no directory to save to")?;
         std::fs::create_dir_all(&dir)?;
-        let name = jiff::Zoned::now().strftime("qr-%Y-%m-%d-%H%M%S.png");
+        let name = jiff::ZonedDateTime::now().strftime("qr-%Y-%m-%d-%H%M%S.png");
         let path = dir.join(name.to_string());
         std::fs::write(&path, save_png.as_slice())?;
         Ok(Outcome::Toast(Toast {

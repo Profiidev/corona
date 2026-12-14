@@ -3,7 +3,6 @@ mod preview;
 
 use std::{cell::Cell, collections::HashMap, rc::Rc, time::Duration};
 
-use anyhow::Result;
 use corona_components::{
   animation::{animation_duration, smooth_retarget::SmoothRetarget},
   components::window_icon::WindowIcon,
@@ -14,7 +13,7 @@ use corona_surface::{
   input_region::InputRegion,
   overlay::{layer_options, root},
   panel::{Align, PanelStyle, panel_shape},
-  per_display::PerDisplay,
+  per_display::{Opening, PerDisplay, erased},
   popup::{self, popup_options},
 };
 use gpui_kit::{
@@ -52,12 +51,7 @@ pub fn init(cx: &mut App) {
       cx.config()
         .taskbar
         .enabled
-        .then_some(|cx: &mut App, display| {
-          create_taskbar(cx, display)
-            .inspect_err(|e| error!("failed to create taskbar: {e:#}"))
-            .into_iter()
-            .collect()
-        })
+        .then_some(|cx: &mut App, display| vec![create_taskbar(cx, display)])
     },
   );
 }
@@ -71,8 +65,8 @@ fn width(apps: usize, icon_size: f32) -> f32 {
   PADDING * 2. + n * icon_size + (n - 1.).max(0.) * GAP
 }
 
-fn create_taskbar(cx: &mut App, display: DisplayId) -> Result<AnyWindowHandle> {
-  let handle = cx.open_window(
+fn create_taskbar(cx: &mut App, display: DisplayId) -> Opening {
+  let opening = cx.open_window(
     WindowOptions {
       inactive_frame_interval: None,
       ..layer_options(
@@ -93,9 +87,8 @@ fn create_taskbar(cx: &mut App, display: DisplayId) -> Result<AnyWindowHandle> {
       let view = cx.new(Taskbar::new);
       root(view, window, cx)
     },
-  )?;
-
-  Ok(handle.into())
+  );
+  erased(opening, cx)
 }
 
 struct Application {
@@ -111,7 +104,8 @@ pub struct Taskbar {
   apps: Vec<Application>,
   icon_bounds: HashMap<String, Rc<Cell<Bounds<Pixels>>>>,
   hovered_icon: Option<String>,
-  preview: Option<(String, AnyWindowHandle, Entity<Preview>)>,
+  /// The class previewed, its window `None` while it opens, and its view
+  preview: Option<(String, Option<AnyWindowHandle>, Entity<Preview>)>,
   preview_hovered: bool,
   pending: Option<Task<()>>,
   /// Menus alive, counted since a closing one may outlive its replacement
@@ -264,17 +258,36 @@ impl Taskbar {
       false,
     );
     let taskbar = cx.weak_entity();
-    let mut view = None;
-    let opened = cx.open_window(options, |window, cx| {
-      let preview = cx.new(|cx| Preview::new(taskbar, windows, center, cx));
-      view = Some(preview.clone());
-      root(preview, window, cx)
+    let view = cx.new(|cx| Preview::new(taskbar, windows, center, cx));
+    self.preview = Some((class, None, view.clone()));
+    let opening = cx.open_window(options, {
+      let view = view.clone();
+      move |window, cx| root(view, window, cx)
     });
-    match (opened, view) {
-      (Ok(handle), Some(view)) => self.preview = Some((class, handle.into(), view)),
-      (Err(e), _) => error!("failed to show taskbar preview: {e:#}"),
-      _ => {}
-    }
+    cx.spawn(async move |this, cx| {
+      let opened = opening.await;
+      let _ = this.update(cx, |this, cx| {
+        let shown = this
+          .preview
+          .as_mut()
+          .filter(|(_, handle, v)| handle.is_none() && *v == view);
+        match (opened, shown) {
+          (Ok(handle), Some((_, slot, _))) => *slot = Some(handle.into()),
+          // hidden while it opened
+          (Ok(handle), None) => {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+          }
+          (Err(e), shown) => {
+            error!("failed to show taskbar preview: {e:#}");
+            if shown.is_some() {
+              this.preview = None;
+              cx.notify();
+            }
+          }
+        }
+      });
+    })
+    .detach();
     cx.notify();
   }
 
@@ -326,7 +339,7 @@ impl Taskbar {
   }
 
   fn hide_preview(&mut self, cx: &mut Context<Self>) {
-    if let Some((_, handle, _)) = self.preview.take() {
+    if let Some((_, Some(handle), _)) = self.preview.take() {
       cx.spawn(async move |_, cx| {
         let _ = handle.update(cx, |_, window, _| window.remove_window());
       })
@@ -341,7 +354,7 @@ impl Taskbar {
     self.hide_preview(cx);
     let windows = self.windows(class);
     let taskbar = cx.weak_entity();
-    // counted before the open: the build closure runs while this entity is leased
+    // counted before the open, the menu counts itself closed
     self.menu_opened(cx);
     let opened = popup::open_at(
       self.anchor(class, window),
@@ -351,9 +364,12 @@ impl Taskbar {
       cx,
       move |_, cx| TaskbarMenu::new(taskbar, windows, cx),
     );
-    if !opened {
-      self.menu_closed(cx);
-    }
+    cx.spawn(async move |this, cx| {
+      if !opened.await {
+        let _ = this.update(cx, |this, cx| this.menu_closed(cx));
+      }
+    })
+    .detach();
   }
 
   fn menu_opened(&mut self, cx: &mut Context<Self>) {
@@ -580,10 +596,11 @@ pub(crate) mod tests {
       },
       cx,
     );
-    let handle = cx.update(|cx| {
+    let opening = cx.update(|cx| {
       let display = cx.displays()[0].id();
-      create_taskbar(cx, display).unwrap()
+      create_taskbar(cx, display)
     });
+    let handle = cx.foreground_executor().block_test(opening).unwrap();
     let view = cx
       .update_window(handle, |root, _, cx| {
         root

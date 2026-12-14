@@ -9,7 +9,7 @@ use gpui_kit::{
   component::{ActiveTheme, Theme},
   div, px,
 };
-use jiff::{Zoned, civil::Date};
+use jiff::{ZonedDateTime, civil::Date};
 
 use corona_components::components::progress_ring::ring;
 
@@ -49,7 +49,7 @@ impl ControlCenterPage for CalendarPanel {
 
 #[cfg(not(test))]
 fn today() -> Date {
-  Zoned::now().date()
+  ZonedDateTime::now().date()
 }
 
 /// Fixed so the today highlight sits in the same grid cell on every run
@@ -69,7 +69,7 @@ fn gmt_offset(seconds: i32) -> String {
 
 impl CalendarPanel {
   fn header(&self, theme: &Theme, seconds: f32, cx: &App) -> impl IntoElement {
-    let now = Zoned::now();
+    let now = ZonedDateTime::now();
     let offset = gmt_offset(now.offset().seconds());
 
     div()
@@ -150,7 +150,7 @@ impl Render for CalendarPanel {
   fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
     let seconds = transition(
       "calendar-seconds",
-      f32::from(Zoned::now().second()) / 60.,
+      f32::from(ZonedDateTime::now().second()) / 60.,
       Transition::new(cx.theme().motion_tokens().duration_normal)
         .easing(cx.theme().motion_tokens().easing_move.clone()),
       window,

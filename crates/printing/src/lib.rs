@@ -359,7 +359,9 @@ impl Printing {
         smol::fs::create_dir_all(&settings.destination)
           .await
           .with_context(|| format!("making {}", settings.destination.display()))?;
-        let stamp = jiff::Zoned::now().strftime("%Y%m%d-%H%M%S").to_string();
+        let stamp = jiff::ZonedDateTime::now()
+          .strftime("%Y%m%d-%H%M%S")
+          .to_string();
         let (pages, rx) = flume::unbounded();
         let on_page = move |n| {
           pages.send(n).ok();

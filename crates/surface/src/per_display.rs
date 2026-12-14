@@ -7,13 +7,24 @@ use std::{
 use corona_compositor::CompositorExt;
 use corona_config::{Config, ConfigProvider};
 use corona_utils::display::display_uuid;
-use gpui_kit::{AnyWindowHandle, App, AppContext, DisplayId, Entity, Subscription, WeakEntity};
+use gpui_kit::{
+  AnyWindowHandle, App, AppContext, DisplayId, Entity, Subscription, Task, WeakEntity, WindowHandle,
+};
+use tracing::error;
 use uuid::Uuid;
 
 const DISPLAY_WAIT_TICK: Duration = Duration::from_millis(16);
 const DISPLAY_WAIT_TICKS: usize = 60;
 
-type Open = Rc<dyn Fn(&mut App, DisplayId) -> Vec<AnyWindowHandle>>;
+/// A window being opened, which exists once the task is done
+pub type Opening = Task<anyhow::Result<AnyWindowHandle>>;
+
+type Open = Rc<dyn Fn(&mut App, DisplayId) -> Vec<Opening>>;
+
+/// `opening` with its view type erased
+pub fn erased<V: 'static>(opening: Task<anyhow::Result<WindowHandle<V>>>, cx: &App) -> Opening {
+  cx.spawn(async move |_| Ok(opening.await?.into()))
+}
 
 pub struct PerDisplay {
   open: Open,
@@ -24,7 +35,7 @@ pub struct PerDisplay {
 impl PerDisplay {
   pub fn new(
     cx: &mut App,
-    open: impl Fn(&mut App, DisplayId) -> Vec<AnyWindowHandle> + 'static,
+    open: impl Fn(&mut App, DisplayId) -> Vec<Opening> + 'static,
   ) -> Entity<Self> {
     let monitors = cx.compositor().monitors.clone();
     let this = cx.new(|cx| Self {
@@ -51,7 +62,7 @@ impl PerDisplay {
     watch: fn(&Config) -> T,
     open: impl Fn(&mut App) -> Option<F> + 'static,
   ) where
-    F: Fn(&mut App, DisplayId) -> Vec<AnyWindowHandle> + 'static,
+    F: Fn(&mut App, DisplayId) -> Vec<Opening> + 'static,
   {
     let mut displays = open(cx).map(|f| Self::new(cx, f));
     let mut last = watch(cx.config());
@@ -128,9 +139,35 @@ fn reconcile(this: WeakEntity<PerDisplay>, cx: &mut App) {
     }
   }
   for display in add {
-    let windows = open(cx, display);
-    if !windows.is_empty() {
-      this.update(cx, |this, _| this.windows.insert(display, windows));
+    let openings = open(cx, display);
+    if openings.is_empty() {
+      continue;
+    }
+    this.update(cx, |this, _| this.windows.insert(display, Vec::new()));
+    for opening in openings {
+      let this = this.downgrade();
+      cx.spawn(async move |cx| {
+        let handle = match opening.await {
+          Ok(handle) => handle,
+          Err(e) => return error!("Failed to open a window: {e:#}"),
+        };
+        cx.update(|cx| {
+          // the display went, or the set was closed, while the window opened
+          let kept = this
+            .update(cx, |this, _| {
+              this
+                .windows
+                .get_mut(&display)
+                .map(|w| w.push(handle))
+                .is_some()
+            })
+            .unwrap_or(false);
+          if !kept {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+          }
+        });
+      })
+      .detach();
     }
   }
 }

@@ -70,7 +70,10 @@ pub(crate) fn sun(date: Date, latitude: f64, longitude: f64) -> Day {
   if !(latitude.abs() <= 90. && longitude.abs() <= 180.) {
     return Day::PolarNight;
   }
-  let midnight = date.to_zoned(jiff::tz::TimeZone::UTC).unwrap().timestamp();
+  let midnight = date
+    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+    .unwrap()
+    .timestamp();
   let julian_midnight = midnight.as_second() as f64 / 86400. + 2440587.5;
   let at = |minutes: f64| midnight + jiff::SignedDuration::from_secs_f64(minutes * 60.);
   match (
@@ -109,7 +112,7 @@ mod tests {
 
   /// local `HH:MM` in `zone`
   fn local(at: Timestamp, zone: &str) -> String {
-    at.to_zoned(TimeZone::get(zone).unwrap())
+    at.to_zoned_datetime(TimeZone::get(zone).unwrap())
       .strftime("%H:%M")
       .to_string()
   }

@@ -1,7 +1,7 @@
 diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/src/linux/wayland/window.rs
---- a/crates/gpui_linux/src/linux/wayland/window.rs
-+++ b/crates/gpui_linux/src/linux/wayland/window.rs
-@@ -44,7 +44,7 @@
+--- a/crates/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/crates/gpui_platform_linux/src/linux/wayland/window.rs
+@@ -42,7 +42,7 @@
      PromptLevel, RequestFrameOptions, ResizeEdge, Scene, Size, Tiling, WindowAppearance,
      WindowBackgroundAppearance, WindowBounds, WindowControlArea, WindowControls, WindowDecorations,
      WindowKind, WindowParams, WindowVisibility,
@@ -10,7 +10,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/s
      popup::PopupOptions,
      px, size,
  };
-@@ -541,6 +541,19 @@
+@@ -505,6 +505,19 @@
          }
      }
  
@@ -30,7 +30,7 @@ diff --git a/crates/gpui_linux/src/linux/wayland/window.rs b/crates/gpui_linux/s
      fn set_exclusive_edge(&self, edge: Anchor) -> bool {
          if let WaylandSurfaceState::LayerShell(WaylandLayerSurfaceState {
              layer_surface,
-@@ -2248,6 +2261,13 @@
+@@ -2192,6 +2205,13 @@
              state.surface.commit();
          }
      }

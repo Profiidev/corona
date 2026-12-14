@@ -4,9 +4,9 @@ protocol only accepts xdg toplevels: for a layer shell surface (bar, panel),
 a popup or a lock surface the compositor raises a protocol error and the
 connection dies. Only toplevels are exported; other windows get no parent.
 
---- a/crates/gpui_linux/src/linux/wayland/client.rs
-+++ b/crates/gpui_linux/src/linux/wayland/client.rs
-@@ -1503,7 +1503,11 @@
+--- a/crates/gpui_platform_linux/src/linux/wayland/client.rs
++++ b/crates/gpui_platform_linux/src/linux/wayland/client.rs
+@@ -1578,7 +1578,11 @@
  
          let client_state = self.0.borrow();
          let active_window = client_state.keyboard_focused_window.as_ref();

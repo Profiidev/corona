@@ -2,65 +2,96 @@
 source: crates/shell/src/panel/layout_tests.rs
 expression: layout.snapshot
 ---
-  16 +11  box
-  16 +32  box
+  16 +3   box
+  16 +4   box
+  19 +25  box x3
+  20 +24  box x2
   24 +16  text
-  27 +11  box x2
-  38 +11  box
-  56 +2   box
-  56 +193 box
-  58 +190 box x2
+  44 +4   box
+  45 +3   box
+  56 +2   box x2
+  58 +188 box x2
+  58 +190 box x3
+  66 +1   box
   66 +2   box
-  66 +20  box
+  67 +19  box x3
   68 +17  box x2
   70 +13  text
-  85 +2   box
-  96 +62  box
+  84 +2   box
+  85 +1   box
+  96 +1   box
+  96 +61  box x3
+ 106 +1   box
  106 +2   box
- 106 +19  box
- 107 +16  box x2
+ 106 +17  box x3
+ 107 +15  box x2
  110 +10  text
- 115 +11  box
- 115 +24  box
- 117 +20  box
- 119 +16  box
+ 115 +3   box
+ 115 +4   box
+ 117 +2   box
+ 118 +16  box x3
+ 118 +17  box x3
+ 119 +3   box
+ 119 +16  box x2
  120 +14  text
- 123 +2   box
- 125 +3   box x2
- 128 +11  box
+ 121 +10  box x3
+ 122 +2   box
+ 123 +1   box
+ 132 +3   box
+ 134 +4   box
+ 135 +2   box
+ 135 +3   box
  135 +9   text
- 166 +62  box
+ 157 +1   box
+ 166 +1   box
+ 166 +61  box x3
  180 +10  text
- 185 +11  box
- 185 +24  box
- 187 +20  box
- 189 +16  box
+ 185 +3   box
+ 185 +4   box
+ 187 +2   box
+ 188 +16  box x3
+ 188 +17  box x3
+ 189 +3   box
+ 189 +16  box x2
  190 +14  text
- 195 +3   box x2
- 198 +11  box
+ 191 +10  box x3
+ 202 +3   box
+ 204 +4   box
+ 205 +2   box
+ 205 +3   box
  205 +9   text
- 236 +5   box
- 248 +2   box
+ 227 +1   box
+ 236 +1   box
+ 236 +4   box x3
+ 247 +2   box x2
  257 +2   box
- 257 +235 box
- 259 +232 box x2
+ 257 +3   box
+ 259 +231 box x3
+ 260 +229 box x2
  272 +14  text
  294 +12  text
  321 +11  text
+ 344 +1   box
  344 +2   box
- 344 +32  box
+ 344 +31  box x3
  345 +29  box x2
  352 +16  text
  374 +2   box
+ 375 +1   box
  389 +9   text
+ 411 +1   box
  411 +2   box
- 411 +32  box
+ 412 +31  box x3
  413 +29  box x2
  419 +16  text
- 442 +2   box
+ 441 +2   box
+ 442 +1   box
+ 451 +1   box x2
  451 +2   box
- 451 +32  box x2
+ 452 +31  box x6
  453 +29  box x2
  459 +16  text
- 482 +2   box
- 491 +2   box
+ 481 +2   box
+ 482 +1   box x2
+ 489 +3   box
+ 490 +2   box

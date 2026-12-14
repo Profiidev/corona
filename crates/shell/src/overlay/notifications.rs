@@ -94,7 +94,8 @@ pub struct NotificationPopups {
 }
 
 struct PopupWindow {
-  handle: AnyWindowHandle,
+  /// `None` while it opens
+  handle: Option<AnyWindowHandle>,
   display: Option<DisplayId>,
   view: Entity<Popups>,
 }
@@ -308,7 +309,7 @@ impl NotificationPopups {
           items: vec![Popup::new(notification, 0, &config)],
           replies: ReplyInputs::default(),
         });
-        Self::open(view, display, cx)?;
+        Self::open(view, display, cx);
       }
     }
     Ok(())
@@ -347,9 +348,14 @@ impl NotificationPopups {
     .detach();
   }
 
-  fn open(view: Entity<Popups>, display: Option<DisplayId>, cx: &mut App) -> Result<()> {
+  fn open(view: Entity<Popups>, display: Option<DisplayId>, cx: &mut App) {
     let config = cx.config().notification.clone();
-    let handle = cx.open_window(
+    cx.global_mut::<Self>().windows.push(PopupWindow {
+      handle: None,
+      display,
+      view: view.clone(),
+    });
+    let opening = cx.open_window(
       WindowOptions {
         inactive_frame_interval: None,
         ..layer_options(
@@ -375,14 +381,28 @@ impl NotificationPopups {
         let view = view.clone();
         |window, cx| root(view, window, cx)
       },
-    )?;
-
-    cx.global_mut::<Self>().windows.push(PopupWindow {
-      handle: handle.into(),
-      display,
-      view,
-    });
-    Ok(())
+    );
+    cx.spawn(async move |cx| {
+      let opened = opening.await;
+      cx.update(|cx| {
+        let windows = &mut cx.global_mut::<Self>().windows;
+        let slot = windows
+          .iter_mut()
+          .find(|w| w.view == view && w.handle.is_none());
+        match (opened, slot) {
+          (Ok(handle), Some(slot)) => slot.handle = Some(handle.into()),
+          // emptied while it opened
+          (Ok(handle), None) => {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+          }
+          (Err(e), _) => {
+            tracing::error!("Failed to open notification popups: {e:#}");
+            windows.retain(|w| w.view != view);
+          }
+        }
+      });
+    })
+    .detach();
   }
 
   fn close_empty(cx: &mut App) {
@@ -391,12 +411,12 @@ impl NotificationPopups {
       .windows
       .iter()
       .filter(|w| w.view.read(cx).items.is_empty())
-      .map(|w| w.handle)
+      .map(|w| (w.view.clone(), w.handle))
       .collect();
     cx.global_mut::<Self>()
       .windows
-      .retain(|w| !empty.contains(&w.handle));
-    for handle in empty {
+      .retain(|w| !empty.iter().any(|(view, _)| *view == w.view));
+    for handle in empty.into_iter().filter_map(|(_, handle)| handle) {
       let _ = handle.update(cx, |_, window, _| window.remove_window());
     }
   }

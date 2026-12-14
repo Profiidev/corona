@@ -111,13 +111,13 @@ mod tests {
       crate::control_center::test_pages::register(cx);
     });
     let clicks = Rc::new(RefCell::new(vec![]));
-    let (window, _) = cx
-      .update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
-          cx.new(|_| Host(clicks.clone()))
-        })
+    let opening = cx.update(|cx| {
+      let clicks = clicks.clone();
+      gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+        cx.new(|_| Host(clicks))
       })
-      .unwrap();
+    });
+    let (window, _) = cx.foreground_executor().block_test(opening).unwrap();
     cx.update_window(window, |_, window, cx| {
       window.render_frame(cx);
       for page in ["dashboard", "audio", "weather", "media"] {

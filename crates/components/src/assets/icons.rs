@@ -1,8 +1,8 @@
 use gpui_kit::{
-  AssetSource, Result, SharedString, Window,
+  AssetSource, IntoElement, Result, SharedString, Window,
   assets::AllAssets as KitAssets,
   component::{IconNamed, icon_named},
-  prelude::{IntoElement, RenderOnce},
+  prelude::RenderOnce,
 };
 use include_dir::{Dir, include_dir};
 use std::borrow::Cow;

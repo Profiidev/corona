@@ -10,7 +10,7 @@ use corona_capture::{
 };
 use corona_config::{ConfigProvider, ScreenshotConfig};
 use gpui_kit::{App, AppContext, Bounds, ClipboardItem, Image as GpuiImage, ImageFormat, Pixels};
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use tracing::{error, info};
 
 use crate::overlay::screenshot::state::{MonitorGeometry, ScreenshotState};
@@ -39,7 +39,7 @@ fn save(png: &[u8], config: &ScreenshotConfig) -> Result<std::path::PathBuf> {
   fs::create_dir_all(&dir)?;
 
   // `strftime(..).to_string()` would panic on a bad pattern from the settings
-  let name = jiff::fmt::strtime::format(&config.filename_pattern, &Zoned::now())
+  let name = jiff::fmt::strtime::format(&config.filename_pattern, &ZonedDateTime::now())
     .context("bad screenshot.filename_pattern")?;
   let path = dir.join(name);
   fs::create_dir_all(path.parent().unwrap_or(&dir))?;
