@@ -37,15 +37,14 @@ mod tests {
       corona_surface::bar::BarState::init(cx);
       Printing::fake(cx, vec![], jobs, vec![], vec![]);
     });
-    let (window, _) = cx
-      .update(|cx| {
-        gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
-          cx.new(|cx| {
-            IdlePageButton::<PrintersPanel>::init(cx, Uuid::nil(), IdleOptions { hide_when_idle })
-          })
+    let opening = cx.update(|cx| {
+      gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
+        cx.new(|cx| {
+          IdlePageButton::<PrintersPanel>::init(cx, Uuid::nil(), IdleOptions { hide_when_idle })
         })
       })
-      .unwrap();
+    });
+    let (window, _) = cx.foreground_executor().block_test(opening).unwrap();
     cx.update_window(window, |_, window, cx| {
       window.render_frame(cx);
       window.try_find("printers-button").is_some()

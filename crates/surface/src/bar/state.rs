@@ -1,20 +1,19 @@
 use std::collections::HashMap;
 
-use anyhow::{Context as _, Result};
+use anyhow::Context as _;
 use corona_config::{ConfigProvider, bar::BarConfig, observe_section, placement::Placement};
 use gpui_kit::{
-  AnyWindowHandle, App, AppContext, Axis, DisplayId, Entity, EntityId, Global, Pixels, WeakEntity,
-  Window, WindowId, WindowOptions,
+  App, AppContext, Axis, DisplayId, Entity, EntityId, Global, Pixels, Task, WeakEntity, Window,
+  WindowId, WindowOptions,
   component::ActiveTheme,
   layer_shell::{KeyboardInteractivity, Layer, LayerShellOptions},
   px,
 };
-use tracing::error;
 
 use crate::{
   bar::{BAR_NAMESPACE, Widget, base::Bar, widgets::WidgetData},
   overlay::{layer_options, root},
-  per_display::PerDisplay,
+  per_display::{Opening, PerDisplay, erased},
 };
 
 pub struct BarState {
@@ -71,11 +70,7 @@ impl BarState {
       let bars: Vec<BarConfig> = cx.config().bar.values().cloned().collect();
       bars
         .into_iter()
-        .filter_map(|config| {
-          Self::create(cx, config, display_id)
-            .inspect_err(|e| error!("Failed to create bar: {e}"))
-            .ok()
-        })
+        .map(|config| Self::create(cx, config, display_id))
         .collect()
     });
     cx.bar_mut().displays = Some(displays);
@@ -107,21 +102,21 @@ impl BarState {
     self.widgets.get(name)
   }
 
-  pub(crate) fn create(
-    cx: &mut App,
-    config: BarConfig,
-    display_id: DisplayId,
-  ) -> Result<AnyWindowHandle> {
+  pub(crate) fn create(cx: &mut App, config: BarConfig, display_id: DisplayId) -> Opening {
     let flare = (cx.theme().radius * 2).as_f32();
     // Resolved here, not in the widgets: a layer-shell window has no output
     // until the compositor sends `wl_surface::enter`, so `window.display()` is
     // still `None` while the widgets are being built.
-    let display_uuid = cx
+    let display_uuid = match cx
       .find_display(display_id)
-      .context("No display for the bar")?
-      .uuid()?;
+      .context("No display for the bar")
+      .and_then(|display| display.uuid())
+    {
+      Ok(uuid) => uuid,
+      Err(e) => return Task::ready(Err(e)),
+    };
 
-    let handle = cx.open_window(
+    let opening = cx.open_window(
       WindowOptions {
         inactive_frame_interval: None,
         ..layer_options(
@@ -138,7 +133,7 @@ impl BarState {
           config.position.size(config.thickness + flare, 0.),
         )
       },
-      |window, cx| {
+      move |window, cx| {
         let view = cx.new(|cx| Bar::new(config, window, cx, display_id, display_uuid));
 
         let state = cx.global_mut::<BarState>();
@@ -149,9 +144,8 @@ impl BarState {
 
         root(view, window, cx)
       },
-    )?;
-
-    Ok(handle.into())
+    );
+    erased(opening, cx)
   }
 
   /// The bar showing widget `widget_id`
@@ -226,7 +220,7 @@ impl BarExt for App {
 #[cfg(test)]
 mod tests {
   use corona_config::bar::{WidgetConfig, WidgetEntry};
-  use gpui_kit::TestAppContext;
+  use gpui_kit::{AnyWindowHandle, TestAppContext};
 
   use super::*;
   use crate::test_support::{self, Label, Toggle, draw_all, plain_window, windows};
@@ -270,10 +264,11 @@ mod tests {
   }
 
   fn create(config: BarConfig, cx: &mut TestAppContext) -> AnyWindowHandle {
-    cx.update(|cx| {
+    let opening = cx.update(|cx| {
       let display = cx.displays()[0].id();
-      BarState::create(cx, config, display).unwrap()
-    })
+      BarState::create(cx, config, display)
+    });
+    cx.foreground_executor().block_test(opening).unwrap()
   }
 
   fn bar(handle: AnyWindowHandle, cx: &mut TestAppContext) -> Option<Entity<Bar>> {

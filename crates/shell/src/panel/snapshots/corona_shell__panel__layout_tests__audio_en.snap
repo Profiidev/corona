@@ -2,76 +2,133 @@
 source: crates/shell/src/panel/layout_tests.rs
 expression: layout.snapshot
 ---
-  16 +11  box
-  16 +32  box
+  16 +3   box
+  16 +4   box
+  19 +25  box x3
+  20 +24  box x2
   24 +16  text
-  27 +11  box x2
-  38 +11  box
+  44 +4   box
+  45 +3   box
+  56 +1   box
   56 +2   box
-  56 +109 box
-  58 +106 box x2
+  57 +107 box x3
+  58 +105 box x2
   71 +13  text
+  96 +1   box
   96 +2   box
-  96 +11  box
-  96 +32  box x2
+  96 +3   box
+  96 +4   box
+  96 +31  box x3
   97 +29  box x2
+  99 +25  box x3
+ 100 +24  box x2
  104 +16  text
- 106 +11  box x2
- 117 +11  box
+ 123 +4   box
+ 124 +3   box
  126 +2   box
- 136 +16  box
- 137 +14  box
+ 127 +1   box
+ 136 +3   box
+ 137 +3   box
+ 138 +10  box x3
  138 +10  text
- 141 +6   box x2
+ 139 +9   box x3
+ 141 +1   box x2
+ 141 +5   box x6
+ 146 +1   box x2
+ 148 +3   box
+ 149 +3   box
  163 +2   box
+ 164 +1   box
+ 173 +1   box
  173 +2   box
- 173 +109 box
- 174 +106 box x2
+ 173 +107 box x3
+ 174 +105 box x2
  188 +13  text
+ 212 +1   box
  212 +2   box
- 212 +11  box
- 212 +32  box x2
+ 212 +3   box
+ 212 +4   box
+ 213 +31  box x3
  214 +29  box x2
+ 215 +25  box x2
+ 216 +24  box
  220 +16  text
- 223 +11  box
- 234 +11  box
- 243 +2   box
- 252 +16  box
- 253 +14  box
+ 240 +4   box
+ 241 +3   box
+ 242 +2   box
+ 243 +1   box
+ 252 +3   box
+ 253 +3   box
+ 255 +10  box x3
  255 +10  text
- 257 +6   box x2
- 280 +2   box
+ 256 +9   box x3
+ 257 +1   box x2
+ 258 +5   box x6
+ 262 +1   box x2
+ 264 +3   box
+ 265 +3   box
+ 279 +2   box
+ 280 +1   box
  289 +2   box
- 289 +203 box
- 291 +200 box x2
+ 289 +3   box
+ 291 +200 box x3
+ 292 +198 box x2
  304 +14  text
- 329 +72  box
+ 329 +1   box
+ 329 +71  box x3
+ 337 +1   box
  337 +2   box
- 337 +11  box
- 337 +32  box x2
+ 337 +3   box
+ 337 +4   box
+ 337 +31  box x3
  338 +29  box x2
+ 340 +25  box x3
+ 341 +24  box x2
  345 +16  text
- 347 +11  box x2
- 358 +11  box
  361 +8   text
+ 364 +4   box
+ 365 +3   box
  367 +2   box
- 373 +16  box
- 374 +14  box
+ 368 +1   box
+ 373 +3   box
+ 374 +3   box
+ 375 +10  box x3
  375 +10  text
- 378 +6   box x2
- 405 +72  box
+ 376 +9   box x3
+ 378 +1   box x2
+ 378 +5   box x6
+ 383 +1   box x2
+ 385 +3   box
+ 386 +3   box
+ 400 +1   box
+ 405 +1   box
+ 405 +71  box x3
+ 413 +1   box
  413 +2   box
- 413 +11  box
- 413 +32  box x2
+ 413 +3   box
+ 413 +4   box
+ 413 +31  box x3
  414 +29  box x2
+ 416 +25  box x3
+ 417 +24  box x2
  421 +16  text
- 423 +11  box x2
- 434 +11  box
  437 +8   text
+ 440 +4   box
+ 441 +3   box
  443 +2   box
- 449 +16  box
- 450 +14  box
+ 444 +1   box
+ 449 +3   box
+ 450 +3   box
+ 451 +10  box x3
  451 +10  text
- 454 +6   box x2
- 481 +3   box
- 491 +2   box
+ 452 +9   box x3
+ 454 +1   box x2
+ 454 +5   box x6
+ 459 +1   box x2
+ 461 +3   box
+ 462 +3   box
+ 476 +1   box
+ 481 +1   box
+ 481 +2   box x3
+ 489 +3   box
+ 490 +2   box

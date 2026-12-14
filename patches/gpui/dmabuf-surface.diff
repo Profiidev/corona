@@ -1,6 +1,6 @@
 --- a/crates/gpui/src/scene.rs
 +++ b/crates/gpui/src/scene.rs
-@@ -771,6 +771,41 @@
+@@ -1172,6 +1172,41 @@
      pub content_mask: ContentMask<ScaledPixels>,
      #[cfg(any(target_os = "macos", target_os = "ios"))]
      pub image_buffer: objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>,
@@ -44,7 +44,7 @@
  impl From<PaintSurface> for Primitive {
 --- a/crates/gpui/src/window.rs
 +++ b/crates/gpui/src/window.rs
-@@ -4985,6 +4985,33 @@
+@@ -6051,6 +6051,33 @@
          });
      }
  
@@ -77,4 +77,4 @@
 +
      /// Removes an image from the sprite atlas.
      pub fn drop_image(&mut self, data: Arc<RenderImage>) -> Result<()> {
-         for frame_index in 0..data.frame_count() {
+         self.image_atlas_cache.request_drop(

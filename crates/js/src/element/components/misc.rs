@@ -204,13 +204,6 @@ pub(super) fn millis(ctx: &Ctx<'_>, ms: f64) -> Result<Duration> {
 /// An element that draws nothing and carries `T` to the parent that takes it
 struct Carrier<T: 'static>(Option<T>);
 
-impl<T: 'static> IntoElement for Carrier<T> {
-  type Element = Self;
-  fn into_element(self) -> Self {
-    self
-  }
-}
-
 impl<T: 'static> Element for Carrier<T> {
   type RequestLayoutState = ();
   type PrepaintState = ();

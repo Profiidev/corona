@@ -23,23 +23,21 @@
 }:
 
 let
-  gpuiVersion = "0.3.11";
-
   vendorCrate =
-    pname: hash:
+    pname: version: hash:
     applyPatches {
-      name = "${pname}-${gpuiVersion}-patched";
+      name = "${pname}-${version}-patched";
       src = fetchCrate {
-        inherit pname hash;
-        version = gpuiVersion;
+        inherit pname version hash;
       };
       patches = lib.filesystem.listFilesRecursive (../patches + "/${pname}");
       patchFlags = [ "-p3" ];
     };
 
-  gpui-pre = vendorCrate "gpui-pre" "sha256-ILF1poFhTcQ4GvwkHM/eWhF06ZTzjCaiekkHYUla90c=";
-  gpui-pre-linux = vendorCrate "gpui-pre-linux" "sha256-0D0CuwxSUvIqQK/GoyHUqQNa/XdWelJU0bzUKh7ChX0=";
-  gpui-pre-wgpu = vendorCrate "gpui-pre-wgpu" "sha256-qOofkrRG5LGq2SyWIYbUZshILFqQFSnrySNMVRq+qkc=";
+  gpui = vendorCrate "gpui" "0.3.0" "sha256-D0WTJH9mxE+GN34Y0VAJ7ToL3ddWBM9eoWWeR8WFb8A=";
+  gpui_platform_linux = vendorCrate "gpui_platform_linux" "0.3.0" "sha256-cVkIK12VOV1ond2tSJHV6DEmXfDL5CiAdjPO5YwRVM0=";
+  gpui_renderer_wgpu = vendorCrate "gpui_renderer_wgpu" "0.3.0" "sha256-9hUSUQNxoDpYrwnds7vNCp5/pTQz2HTqpsP7AF6BjBM=";
+  gpui-pre-reqwest-client = vendorCrate "gpui-pre-reqwest-client" "0.3.16" "sha256-pm0pz+mrTAlXcNG961L3LqkRujr+GXygDYLyqRV14hg=";
 in
 
 rustPlatform.buildRustPackage (finalAttrs: {
@@ -50,7 +48,7 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   src = ./..;
 
-  cargoHash = "sha256-Lyp53D+xXs3N/lvpu5c7aNffdk38/Pb5fO2Za9rhGZE=";
+  cargoHash = "sha256-sf4j7VmCnEtUduBJtqQGicQCXChJsQYDXNUlymRUyUw=";
 
   cargoBuildFlags = [
     "--package"
@@ -84,9 +82,10 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   postPatch = ''
     mkdir -p vendor
-    cp -r --no-preserve=mode,ownership ${gpui-pre} vendor/gpui-pre
-    cp -r --no-preserve=mode,ownership ${gpui-pre-linux} vendor/gpui-pre-linux
-    cp -r --no-preserve=mode,ownership ${gpui-pre-wgpu} vendor/gpui-pre-wgpu
+    cp -r --no-preserve=mode,ownership ${gpui} vendor/gpui
+    cp -r --no-preserve=mode,ownership ${gpui_platform_linux} vendor/gpui_platform_linux
+    cp -r --no-preserve=mode,ownership ${gpui_renderer_wgpu} vendor/gpui_renderer_wgpu
+    cp -r --no-preserve=mode,ownership ${gpui-pre-reqwest-client} vendor/gpui-pre-reqwest-client
   '';
 
   postFixup = ''

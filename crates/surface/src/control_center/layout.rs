@@ -116,14 +116,13 @@ mod tests {
   }
 
   fn open(cx: &mut TestAppContext, content: bool) -> gpui_kit::AnyWindowHandle {
-    cx.update(|cx| {
+    let opening = cx.update(|cx| {
       gpui_kit::init(cx);
-      gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
+      gpui_kit::open_window(WindowOptions::default(), cx, move |_, cx| {
         cx.new(|_| Host(content))
       })
-      .unwrap()
-      .0
-    })
+    });
+    cx.foreground_executor().block_test(opening).unwrap().0
   }
 
   #[gpui::test]

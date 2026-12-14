@@ -34,14 +34,14 @@ pub(crate) mod test_view {
     cx: &mut TestAppContext,
     build: impl Fn(&mut Window, &mut App) -> AnyElement + 'static,
   ) -> (AnyWindowHandle, Entity<View>) {
-    cx.update(|cx| {
+    let opening = cx.update(|cx| {
       gpui_kit::init(cx);
       cx.set_global(corona_config::Config::default());
       gpui_kit::open_window(WindowOptions::default(), cx, |_, cx| {
         cx.new(|_| View(Box::new(build)))
       })
-      .unwrap()
-    })
+    });
+    cx.foreground_executor().block_test(opening).unwrap()
   }
 
   /// Completes a frame

@@ -36,6 +36,8 @@ use crate::overlay::lock::{
   view::{Background, Lock, Unlock, ZOOM_SPEED},
 };
 
+type Screens = Vec<(DisplayId, Option<Background>)>;
+
 const UNLOCK_NAMESPACE: &str = "corona_unlock";
 const BLUR_SCALE: u32 = 4;
 const CAPTURE_TIMEOUT: Duration = Duration::from_millis(500);
@@ -146,9 +148,20 @@ impl LockState {
             Vec::new()
           }
         };
-        let Some(locked) = cx.update(|cx| Self::engage(frames, cx)) else {
+        let Some((locked, screens, main)) = cx.update(|cx| Self::engage(frames, cx)) else {
           return;
         };
+        let mut windows = Vec::new();
+        let opener = cx.clone();
+        let opened = open_screens(screens, main, &mut windows, |display, background, login| {
+          let login = login.map(|(_, window)| window);
+          let opening = opener.update(|cx| Self::open(display, background, login, cx));
+          async move { Ok((display, opening.await?)) }
+        })
+        .await;
+        if !cx.update(|cx| Self::engaged(windows, main, opened, cx)) {
+          return;
+        }
         match locked.await.map_err(anyhow::Error::from).and_then(|r| r) {
           Ok(()) => cx.update(|cx| {
             if let Some(marker) = marker()
@@ -170,10 +183,11 @@ impl LockState {
     cx.spawn(async move |_| locking.await)
   }
 
+  /// Locks, and says what to cover: the screens with what they showed, and the main display
   fn engage(
     frames: Vec<(String, Background)>,
     cx: &mut App,
-  ) -> Option<oneshot::Receiver<Result<()>>> {
+  ) -> Option<(oneshot::Receiver<Result<()>>, Screens, Option<DisplayId>)> {
     if !cx.has_global::<Self>() {
       return None;
     }
@@ -196,32 +210,32 @@ impl LockState {
 
     cx.global_mut::<Self>().screens = screens.clone();
     let main = (cx.config().lockscreen.monitor.as_deref()).and_then(|m| display_id_for(m, cx));
-    let locked = cx.lock_session();
+    Some((cx.lock_session(), screens, main))
+  }
 
-    let mut windows = Vec::new();
-    let mut main_window = None;
-    let opened = open_screens(
-      screens,
-      main,
-      &mut Vec::new(),
-      |display, background, login| {
-        let window = Self::open(display, background, login, cx)?;
-        windows.push((display, window));
-        if main == Some(display) {
-          main_window = Some((display, window));
-        }
-        Ok(window)
-      },
-    );
+  /// Keeps the lock windows `open_screens` opened, and watches the displays; false when the
+  /// lock is over: unlocked while they opened, or not every display covered
+  fn engaged(
+    windows: Vec<(DisplayId, AnyWindowHandle)>,
+    main: Option<DisplayId>,
+    opened: Result<()>,
+    cx: &mut App,
+  ) -> bool {
+    if !cx.has_global::<Self>() {
+      for (_, window) in windows {
+        let _ = window.update(cx, |_, window, _| window.remove_window());
+      }
+      return false;
+    }
     // kept even on failure, so the unlock closes what did open
     let state = cx.global_mut::<Self>();
+    state.main = windows.iter().copied().find(|(d, _)| Some(*d) == main);
     state.windows = windows;
-    state.main = main_window;
 
     if let Err(e) = opened {
       tracing::error!("failed to cover the displays: {e:#}");
       Self::unlock(cx);
-      return None;
+      return false;
     }
 
     // a failed unlock above removed the state, so only a live lock watches
@@ -231,7 +245,7 @@ impl LockState {
       _ => {}
     });
     cx.global_mut::<Self>().displays = Some(subscription);
-    Some(locked)
+    true
   }
 
   /// A display plugged in while locked gets a lock window like the others. A failure
@@ -250,14 +264,31 @@ impl LockState {
       return;
     }
     let login = state.main.map(|(_, window)| window);
-    match Self::open(display, None, login, cx) {
-      Ok(window) => {
-        let state = cx.global_mut::<Self>();
-        state.screens.push((display, None));
-        state.windows.push((display, window));
-      }
-      Err(e) => tracing::error!("lock: no window on the new display: {e:#}"),
-    }
+    // covered from now, so a second event does not open another
+    cx.global_mut::<Self>().screens.push((display, None));
+    let opening = Self::open(display, None, login, cx);
+    cx.spawn(async move |cx| {
+      let opened = opening.await;
+      cx.update(|cx| {
+        let live = cx.has_global::<Self>();
+        match opened {
+          Ok(window) if live => cx.global_mut::<Self>().windows.push((display, window)),
+          // unlocked while it opened
+          Ok(window) => {
+            let _ = window.update(cx, |_, window, _| window.remove_window());
+          }
+          Err(e) => {
+            tracing::error!("lock: no window on the new display: {e:#}");
+            if live {
+              cx.global_mut::<Self>()
+                .screens
+                .retain(|(d, _)| *d != display);
+            }
+          }
+        }
+      });
+    })
+    .detach();
   }
 
   /// A display unplugged while locked loses its window. The others forward their keys
@@ -267,7 +298,7 @@ impl LockState {
       return;
     };
     let main_gone = state.main.is_some_and(|(d, _)| d == display);
-    let (gone, mut windows): (Vec<_>, Vec<_>) = state
+    let (gone, windows): (Vec<_>, Vec<_>) = state
       .windows
       .iter()
       .copied()
@@ -277,31 +308,41 @@ impl LockState {
     if gone.is_empty() && screens.len() == state.screens.len() {
       return;
     }
-    let mut main = state.main;
     for (_, window) in gone {
       let _ = window.update(cx, |_, window, _| window.remove_window());
     }
-    if main_gone {
-      main = None;
-      windows.clear();
-      let reopened = open_screens(
-        screens.clone(),
-        None,
-        &mut Vec::new(),
-        |display, background, login| {
-          let window = Self::open(display, background, login, cx)?;
-          windows.push((display, window));
-          Ok(window)
-        },
-      );
+    let state = cx.global_mut::<Self>();
+    state.screens = screens.clone();
+    if !main_gone {
+      state.windows = windows;
+      return;
+    }
+    state.windows.clear();
+    state.main = None;
+    // each with its own login now
+    cx.spawn(async move |cx| {
+      let mut windows = Vec::new();
+      let opener = cx.clone();
+      let reopened = open_screens(screens, None, &mut windows, |display, background, _| {
+        let opening = opener.update(|cx| Self::open(display, background, None, cx));
+        async move { Ok((display, opening.await?)) }
+      })
+      .await;
       if let Err(e) = reopened {
         tracing::error!("lock: cannot cover the displays left: {e:#}");
       }
-    }
-    let state = cx.global_mut::<Self>();
-    state.screens = screens;
-    state.windows = windows;
-    state.main = main;
+      cx.update(|cx| {
+        if cx.has_global::<Self>() {
+          cx.global_mut::<Self>().windows.extend(windows);
+        } else {
+          // unlocked while they opened
+          for (_, window) in windows {
+            let _ = window.update(cx, |_, window, _| window.remove_window());
+          }
+        }
+      });
+    })
+    .detach();
   }
 
   /// Starts the clock on the first display to draw
@@ -326,10 +367,19 @@ impl LockState {
     let screens = state.screens.clone();
     let start = state.unlock_start.clone();
     for (display, background) in screens {
-      match Self::open_unlock(display, background, start.clone(), cx) {
-        Ok(overlay) => cx.global_mut::<Self>().overlays.push(overlay),
-        Err(e) => tracing::warn!("unlock: no animation overlay: {e:#}"),
-      }
+      let opening = Self::open_unlock(display, background, start.clone(), cx);
+      cx.spawn(async move |cx| {
+        let opened = opening.await;
+        cx.update(|cx| match opened {
+          Ok(overlay) if cx.has_global::<Self>() => cx.global_mut::<Self>().overlays.push(overlay),
+          // unlocked while it opened
+          Ok(overlay) => {
+            let _ = overlay.update(cx, |_, window, _| window.remove_window());
+          }
+          Err(e) => tracing::warn!("unlock: no animation overlay: {e:#}"),
+        });
+      })
+      .detach();
     }
   }
 
@@ -445,8 +495,8 @@ impl LockState {
     background: Option<Background>,
     login: Option<AnyWindowHandle>,
     cx: &mut App,
-  ) -> Result<AnyWindowHandle> {
-    let window = cx.open_window(
+  ) -> Task<Result<AnyWindowHandle>> {
+    let opening = cx.open_window(
       WindowOptions {
         kind: WindowKind::SessionLock,
         display_id: Some(display),
@@ -462,15 +512,14 @@ impl LockState {
         titlebar: None,
         ..Default::default()
       },
-      |window, cx| {
+      move |window, cx| {
         let view = cx.new(|cx| Lock::new(background, login, window, cx));
         let focus = view.read(cx).focus_handle(cx);
         window.focus(&focus, cx);
         cx.new(|cx| Root::new(view, window, cx))
       },
-    )?;
-
-    Ok(window.into())
+    );
+    cx.spawn(async move |_| Ok(opening.await?.into()))
   }
 
   fn open_unlock(
@@ -478,8 +527,8 @@ impl LockState {
     background: Option<Background>,
     start: Rc<Cell<Option<Instant>>>,
     cx: &mut App,
-  ) -> Result<AnyWindowHandle> {
-    let window = cx.open_window(
+  ) -> Task<Result<AnyWindowHandle>> {
+    let opening = cx.open_window(
       WindowOptions {
         inactive_frame_interval: None,
         ..layer_options(
@@ -496,14 +545,13 @@ impl LockState {
           Size::default(),
         )
       },
-      |window, cx| {
+      move |window, cx| {
         window.set_input_region(Some(&[]));
         let view = cx.new(|_| Unlock::new(background, start));
         root(view, window, cx)
       },
-    )?;
-
-    Ok(window.into())
+    );
+    cx.spawn(async move |_| Ok(opening.await?.into()))
   }
 }
 
@@ -514,16 +562,16 @@ fn is_uncovered<T>(screens: &[(DisplayId, T)], display: DisplayId) -> bool {
 /// Opens a window per screen, `main`'s first so the others get its window to
 /// forward their keys to. No `main`, or one not connected: each shows a login.
 /// Every window opened is in `windows`, also when a later one fails
-fn open_screens<T, W: Copy>(
+async fn open_screens<T, W: Copy, F: Future<Output = Result<W>>>(
   mut screens: Vec<(DisplayId, T)>,
   main: Option<DisplayId>,
   windows: &mut Vec<W>,
-  mut open: impl FnMut(DisplayId, T, Option<W>) -> Result<W>,
+  mut open: impl FnMut(DisplayId, T, Option<W>) -> F,
 ) -> Result<()> {
   screens.sort_by_key(|(display, _)| main.is_some_and(|m| m != *display));
   let mut login = None;
   for (display, screen) in screens {
-    let window = open(display, screen, login)?;
+    let window = open(display, screen, login).await?;
     windows.push(window);
     if main == Some(display) {
       login = Some(window);
@@ -580,12 +628,14 @@ mod tests {
   fn opened(displays: &[u64], main: Option<u64>) -> Vec<(u64, u64)> {
     let screens = displays.iter().map(|&d| (DisplayId::new(d), ())).collect();
     let mut windows = Vec::new();
-    open_screens(
+    futures::executor::block_on(open_screens(
       screens,
       main.map(DisplayId::new),
       &mut windows,
-      |display, (), login| Ok((u64::from(display), login.map_or(0, |(d, _)| d))),
-    )
+      |display, (), login| {
+        std::future::ready(Ok((u64::from(display), login.map_or(0, |(d, _)| d))))
+      },
+    ))
     .unwrap();
     windows
   }
@@ -606,13 +656,18 @@ mod tests {
     let screens = vec![(DisplayId::new(1), ()), (DisplayId::new(2), ())];
     let mut windows = Vec::new();
     let mut calls = 0;
-    let res = open_screens(screens, None, &mut windows, |_, (), _: Option<()>| {
-      calls += 1;
-      match calls {
-        1 => Ok(()),
-        _ => anyhow::bail!("no window"),
-      }
-    });
+    let res = futures::executor::block_on(open_screens(
+      screens,
+      None,
+      &mut windows,
+      |_, (), _: Option<()>| {
+        calls += 1;
+        std::future::ready(match calls {
+          1 => Ok(()),
+          _ => Err(anyhow!("no window")),
+        })
+      },
+    ));
     assert!(res.is_err());
     assert_eq!(calls, 2);
     // the one that opened is still there to close

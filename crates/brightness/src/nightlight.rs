@@ -76,8 +76,8 @@ pub(crate) fn nights(
       if start == end {
         return Some(Vec::new());
       }
-      let today = now.to_zoned(tz.clone()).date();
-      let at = |date: jiff::civil::Date, time| date.to_datetime(time).to_zoned(tz.clone());
+      let today = now.to_zoned_datetime(tz.clone()).date();
+      let at = |date: jiff::civil::Date, time| date.to_datetime(time).to_zoned_datetime(tz.clone());
       Some(
         (-2..=2)
           .filter_map(|offset| {
@@ -99,7 +99,7 @@ pub(crate) fn nights(
       if !(latitude.abs() <= 90. && longitude.abs() <= 180.) {
         return None;
       }
-      let today = now.to_zoned(TimeZone::UTC).date();
+      let today = now.to_zoned_datetime(TimeZone::UTC).date();
       let suns: Vec<Day> = (-3..=3)
         .filter_map(|offset| today.checked_add(jiff::Span::new().days(offset)).ok())
         .map(|date| solar::sun(date, latitude, longitude))

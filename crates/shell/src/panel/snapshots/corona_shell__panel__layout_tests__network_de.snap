@@ -2,72 +2,111 @@
 source: crates/shell/src/panel/layout_tests.rs
 expression: layout.snapshot
 ---
-  16 +11  box
-  16 +32  box
+  16 +3   box
+  16 +4   box
+  19 +25  box x3
+  20 +24  box x2
   24 +16  text
-  27 +11  box x2
-  38 +11  box
+  44 +4   box
+  45 +3   box
+  56 +1   box
   56 +2   box
-  56 +70  box
-  58 +67  box x2
-  65 +11  box
-  65 +24  box
+  57 +68  box x3
+  58 +66  box x2
+  65 +3   box
+  65 +4   box
+  68 +1   box
   68 +2   box
-  68 +19  box
+  68 +17  box x6
+  69 +15  box x2
   69 +16  box x2
   69 +16  text
-  76 +3   box x2
-  79 +11  box
-  85 +2   box
+  84 +2   box
+  85 +1   box
+  85 +4   box
+  86 +3   box
  102 +12  text
  124 +2   box
+ 125 +1   box
+ 134 +1   box
  134 +2   box
- 134 +120 box
- 135 +117 box x2
- 143 +11  box
- 143 +24  box x2
- 145 +20  box
- 147 +16  box
+ 134 +118 box x3
+ 135 +116 box x2
+ 143 +3   box x2
+ 143 +4   box
+ 145 +2   box
+ 146 +16  box x3
+ 146 +17  box x6
+ 147 +3   box
+ 147 +16  box x2
  148 +14  text
- 153 +3   box x2
- 156 +11  box
- 175 +40  box
- 183 +24  box x2
+ 149 +10  box x3
+ 160 +3   box
+ 162 +4   box
+ 163 +2   box
+ 163 +3   box x2
+ 175 +1   box
+ 175 +39  box x3
+ 183 +3   box x2
+ 185 +1   box
  185 +2   box
- 185 +19  box
- 187 +16  box x2
+ 186 +17  box x9
+ 187 +15  box x2
  188 +14  text
  202 +2   box
- 219 +26  box
- 227 +18  box
+ 203 +1   box
+ 203 +3   box x2
+ 214 +1   box
+ 219 +1   box
+ 219 +25  box x3
+ 227 +3   box
+ 229 +1   box
  229 +2   box
- 229 +16  box
+ 230 +15  box x6
  231 +14  box x2
  232 +13  text
  252 +2   box
+ 253 +1   box
+ 262 +1   box
  262 +2   box
- 262 +112 box
- 263 +109 box x2
+ 262 +110 box x3
+ 263 +108 box x2
  277 +10  text
- 301 +40  box
- 309 +24  box
+ 301 +1   box
+ 302 +39  box x3
+ 309 +3   box
+ 312 +1   box
  312 +2   box
- 312 +19  box
- 313 +16  box x2
+ 312 +17  box x6
+ 313 +15  box x2
  314 +14  text
- 329 +2   box
- 345 +20  box
- 353 +12  box
+ 328 +2   box
+ 329 +1   box
+ 330 +3   box
+ 340 +1   box
+ 345 +1   box
+ 346 +19  box x3
+ 353 +3   box
+ 356 +8   box x3
  358 +7   text
  372 +2   box
+ 373 +1   box
+ 382 +1   box
  382 +2   box
- 382 +111 box
- 383 +108 box x2
+ 382 +109 box x3
+ 383 +107 box x2
  396 +11  text
- 421 +40  box
- 429 +24  box
+ 421 +1   box
+ 422 +39  box x3
+ 429 +3   box
+ 432 +17  box x3
  434 +15  text
- 465 +18  box
- 473 +10  box
+ 450 +3   box
+ 460 +1   box
+ 465 +1   box
+ 466 +17  box x3
+ 473 +3   box
+ 476 +7   box x3
  478 +5   text
- 491 +2   box
+ 490 +2   box
+ 491 +1   box

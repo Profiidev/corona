@@ -5,10 +5,11 @@ use corona_compositor::CompositorExt;
 use corona_config::placement::Placement;
 use corona_utils::display::display_id_for;
 use gpui_kit::{
-  App, AppContext, Bounds, Context, DisplayId, Entity, EntityId, Global, Pixels, Size, WeakEntity,
-  Window, WindowOptions,
+  App, AppContext, Bounds, Context, DisplayId, Entity, EntityId, Global, IntoElement, Pixels,
+  Render, Size, WeakEntity, Window, WindowOptions, div,
   layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions},
 };
+use tracing::error;
 
 use crate::{
   bar::{BarState, Widget, base::Bar},
@@ -23,12 +24,26 @@ use crate::{
 
 struct OpenPanel {
   display: Option<DisplayId>,
+  align: Align,
   opener: Option<EntityId>,
-  view: WeakEntity<BasePanel>,
+  /// `None` while its window opens
+  view: Option<WeakEntity<BasePanel>>,
+  /// Which opening made it: a window that opens for one no longer here is closed
+  opening: u64,
+}
+
+/// Stands in for a panel closed while its window opened, until the window closes
+struct Discarded;
+
+impl Render for Discarded {
+  fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    div()
+  }
 }
 
 pub struct PanelState {
   panels: HashMap<String, OpenPanel>,
+  openings: u64,
   registry: HashMap<String, PanelData>,
   /// The panels open or opening, so views can follow them
   open: Entity<BTreeSet<String>>,
@@ -41,6 +56,7 @@ impl PanelState {
     let open = cx.new(|_| BTreeSet::new());
     cx.set_global(PanelState {
       panels: HashMap::new(),
+      openings: 0,
       registry: HashMap::new(),
       open,
     });
@@ -186,15 +202,34 @@ impl PanelState {
     toggle: bool,
     cx: &mut App,
   ) -> Result<()> {
-    let others: Vec<_> = cx
-      .global::<PanelState>()
-      .panels
+    // others still opening are forgotten, their windows close once open
+    let panels = &mut cx.global_mut::<PanelState>().panels;
+    panels.retain(|name, open| *name == data.name || open.view.is_some());
+    let others: Vec<_> = panels
       .iter()
       .filter(|(name, _)| **name != data.name)
-      .filter_map(|(_, open)| open.view.upgrade())
+      .filter_map(|(_, open)| open.view.as_ref()?.upgrade())
       .collect();
     for panel in others {
       panel.update(cx, |panel, cx| panel.close(cx));
+    }
+
+    // still opening: it counts as open where it was asked for
+    let panels = &mut cx.global_mut::<PanelState>().panels;
+    if let Some(pending) = panels.get(&data.name).filter(|o| o.view.is_none()) {
+      let same_place = pending.align == align && pending.display == display_id;
+      let same_opener = opener.is_none() || pending.opener == opener;
+      match decide(same_place, true, toggle, same_opener) {
+        Action::Keep | Action::Reopen => Self::set_opener(&data.name, opener, cx),
+        Action::Close => {
+          panels.remove(&data.name);
+        }
+        Action::Replace => {
+          panels.remove(&data.name);
+          return Self::open_new(data, align, placement, display_id, opener, cx);
+        }
+      }
+      return Ok(());
     }
 
     if let Some((display, panel)) = Self::get(&data.name, cx) {
@@ -235,7 +270,21 @@ impl PanelState {
     opener: Option<EntityId>,
     cx: &mut App,
   ) -> Result<()> {
-    cx.open_window(
+    let state = cx.global_mut::<PanelState>();
+    state.openings += 1;
+    let opening = state.openings;
+    state.panels.insert(
+      data.name.clone(),
+      OpenPanel {
+        display: display_id,
+        align,
+        opener,
+        view: None,
+        opening,
+      },
+    );
+    let name = data.name.clone();
+    let opened = cx.open_window(
       WindowOptions {
         inactive_frame_interval: None,
         ..layer_options(
@@ -252,28 +301,52 @@ impl PanelState {
           Size::default(),
         )
       },
-      |window, cx| {
+      move |window, cx| {
+        let wanted = |cx: &mut App| {
+          cx.global_mut::<PanelState>()
+            .panels
+            .get_mut(&data.name)
+            .filter(|o| o.opening == opening)
+            .is_some()
+        };
+        if !wanted(cx) {
+          return root(cx.new(|_| Discarded), window, cx);
+        }
         let view = cx.new(|cx| BasePanel::new(&data, align, placement, display_id, window, cx));
-        let state = cx.global_mut::<PanelState>();
-        state.panels.insert(
-          data.name,
-          OpenPanel {
-            display: display_id,
-            opener,
-            view: view.downgrade(),
-          },
-        );
-
+        if let Some(open) = cx.global_mut::<PanelState>().panels.get_mut(&data.name) {
+          open.view = Some(view.downgrade());
+        }
         root(view, window, cx)
       },
-    )?;
-
+    );
+    cx.spawn(async move |cx| {
+      let opened = opened.await;
+      cx.update(|cx| {
+        let panels = &mut cx.global_mut::<PanelState>().panels;
+        let current = panels
+          .get(&name)
+          .is_some_and(|o| o.opening == opening && o.view.is_some());
+        match opened {
+          Ok(_) if current => {}
+          Ok(handle) => {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+          }
+          Err(e) => {
+            error!("Failed to open the {name} panel: {e:#}");
+            if panels.get(&name).is_some_and(|o| o.opening == opening) {
+              panels.remove(&name);
+            }
+          }
+        }
+      });
+    })
+    .detach();
     Ok(())
   }
 
   fn get(name: &str, cx: &App) -> Option<(Option<DisplayId>, Entity<BasePanel>)> {
     let open = cx.global::<PanelState>().panels.get(name)?;
-    Some((open.display, open.view.upgrade()?))
+    Some((open.display, open.view.as_ref()?.upgrade()?))
   }
 
   fn set_opener(name: &str, opener: Option<EntityId>, cx: &mut App) {
@@ -560,6 +633,7 @@ mod tests {
       assert!(PanelState::names(cx).contains(&"plugin:p".to_string()));
       PanelState::apply(data, Align::Left, Placement::Top, None, None, false, cx).unwrap();
     });
+    cx.run_until_parked();
     assert!(is_open("plugin:p", cx));
     cx.update(|cx| PanelState::unregister("plugin:p", cx));
     assert!(!is_open("plugin:p", cx));
@@ -600,10 +674,11 @@ mod tests {
       end: vec![],
       ..Default::default()
     };
-    let handle = cx.update(|cx| {
+    let opening = cx.update(|cx| {
       let display = cx.displays()[0].id();
-      BarState::create(cx, config, display).unwrap()
+      BarState::create(cx, config, display)
     });
+    let handle = cx.foreground_executor().block_test(opening).unwrap();
     cx.simulate_window_resize(handle, gpui_kit::size(px(1000.), px(40.)));
     draw_all(cx);
     let toggle = |cx: &mut TestAppContext| {
@@ -643,10 +718,11 @@ mod tests {
       end: vec![],
       ..Default::default()
     };
-    let handle = cx.update(|cx| {
+    let opening = cx.update(|cx| {
       let display = cx.displays()[0].id();
-      BarState::create(cx, config, display).unwrap()
+      BarState::create(cx, config, display)
     });
+    let handle = cx.foreground_executor().block_test(opening).unwrap();
     cx.simulate_window_resize(handle, gpui_kit::size(px(1000.), px(40.)));
     draw_all(cx);
     let widget = cx

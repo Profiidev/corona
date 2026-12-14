@@ -191,19 +191,19 @@ fn localize_names(locale: &Locale, pattern: &str, date: civil::Date) -> String {
 struct IcuCustom(Locale);
 
 impl IcuCustom {
-  fn write<W: Write>(&self, text: Option<String>, wtr: &mut W) -> Result<(), jiff::Error> {
+  fn write(&self, text: Option<String>, wtr: &mut dyn Write) -> Result<(), jiff::Error> {
     let text = text.ok_or_else(|| jiff::Error::from_args(format_args!("not localizable")))?;
     wtr.write_str(&text)
   }
 }
 
 impl Custom for IcuCustom {
-  fn format_datetime<W: Write>(
+  fn format_datetime(
     &self,
-    _config: &Config<Self>,
+    _config: &Config<dyn Custom + '_>,
     _ext: &Extension,
     tm: &BrokenDownTime,
-    wtr: &mut W,
+    wtr: &mut dyn Write,
   ) -> Result<(), jiff::Error> {
     let dt: DateTime<Iso> = tm.to_datetime()?.convert_into();
     let text =
@@ -213,12 +213,12 @@ impl Custom for IcuCustom {
     self.write(text, wtr)
   }
 
-  fn format_date<W: Write>(
+  fn format_date(
     &self,
-    _config: &Config<Self>,
+    _config: &Config<dyn Custom + '_>,
     _ext: &Extension,
     tm: &BrokenDownTime,
-    wtr: &mut W,
+    wtr: &mut dyn Write,
   ) -> Result<(), jiff::Error> {
     let date: Date<Iso> = tm.to_date()?.convert_into();
     let text = DateTimeFormatter::try_new((&self.0).into(), fieldsets::YMD::medium())
@@ -227,12 +227,12 @@ impl Custom for IcuCustom {
     self.write(text, wtr)
   }
 
-  fn format_time<W: Write>(
+  fn format_time(
     &self,
-    _config: &Config<Self>,
+    _config: &Config<dyn Custom + '_>,
     _ext: &Extension,
     tm: &BrokenDownTime,
-    wtr: &mut W,
+    wtr: &mut dyn Write,
   ) -> Result<(), jiff::Error> {
     let time: Time = tm.to_time()?.convert_into();
     let text = NoCalendarFormatter::try_new((&self.0).into(), fieldsets::T::hms())

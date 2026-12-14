@@ -15,7 +15,7 @@ use gpui_kit::{
   div,
   prelude::FluentBuilder,
 };
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use rust_i18n::t;
 
 use crate::panel::{
@@ -30,7 +30,7 @@ fn open<P: ControlCenterPage>(_: &ClickEvent, window: &mut Window, cx: &mut App)
 
 fn clock(cx: &App) -> Stateful<Div> {
   let theme = cx.theme();
-  let now = Zoned::now();
+  let now = ZonedDateTime::now();
   let config = &cx.config().control_center;
   let weather = cx.weather().current(cx).map(|w| {
     let current = &w.current;
@@ -105,7 +105,7 @@ impl DashboardCard for ClockCard {
       // on the minute
       _clock: cx.spawn(async move |this, cx| {
         loop {
-          let wait = 60 - u64::from(Zoned::now().second().unsigned_abs());
+          let wait = 60 - u64::from(ZonedDateTime::now().second().unsigned_abs());
           cx.background_executor()
             .timer(Duration::from_secs(wait.max(1)))
             .await;

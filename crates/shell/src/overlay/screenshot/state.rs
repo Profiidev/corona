@@ -11,7 +11,7 @@ use gpui_kit::{
 use tracing::{error, warn};
 
 use crate::overlay::screenshot::{mode::Mode, overlay::Overlay};
-use corona_surface::overlay::{OverlayState, root, transparent_fullscreen_options};
+use corona_surface::overlay::{OverlayState, keep_overlay, root, transparent_fullscreen_options};
 
 const NAMESPACE: &str = "corona_screenshot";
 
@@ -133,6 +133,10 @@ impl Global for ScreenshotState {}
 impl OverlayState for ScreenshotState {
   fn overlays(&self) -> &[AnyWindowHandle] {
     &self.overlays
+  }
+
+  fn overlays_mut(&mut self) -> &mut Vec<AnyWindowHandle> {
+    &mut self.overlays
   }
 }
 
@@ -301,20 +305,23 @@ impl ScreenshotState {
         })
         .collect::<Vec<_>>();
 
-      let handle = cx.open_window(
+      let view = cx.new(|cx| Overlay::new(name.clone(), geometry, visible, cx));
+      let opening = cx.open_window(
         transparent_fullscreen_options(NAMESPACE, display.id()),
-        |window, cx| {
-          let view = cx.new(|cx| Overlay::new(name.clone(), geometry, visible, cx));
+        move |window, cx| {
           let focus = view.read(cx).focus.clone();
           window.focus(&focus, cx);
           root(view, window, cx)
         },
-      )?;
+      );
+      // shortcut: told apart by monitor name, so a capture closed and started again within
+      // one window open could take the old overlay; tag them with a session if that shows
+      let mine = name.clone();
+      keep_overlay(opening, move |s: &Self| s.names.contains(&mine), cx);
 
       let Some(state) = Self::get(cx) else {
         bail!("ScreenshotState was removed while opening overlay");
       };
-      state.overlays.push(handle.into());
       state.names.push(name.clone());
       state.windows.extend(global_windows);
       if let Some(frame) = image {
@@ -327,7 +334,7 @@ impl ScreenshotState {
     let Some(state) = Self::get(cx) else {
       bail!("ScreenshotState was removed while opening overlay");
     };
-    if state.overlays.is_empty() {
+    if state.names.is_empty() {
       bail!("no display matched a captured monitor");
     }
     if let Some((monitor, window)) = hovered {

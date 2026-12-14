@@ -246,7 +246,7 @@ fn main() {
         tracing::error!("greeter: power actions unavailable: {e:#}");
       }
 
-      cx.open_window(
+      let opening = cx.open_window(
         WindowOptions {
           window_background: WindowBackgroundAppearance::Opaque,
           window_decorations: Some(WindowDecorations::Client),
@@ -260,8 +260,11 @@ fn main() {
           window.focus(&focus, cx);
           cx.new(|cx| Root::new(view, window, cx))
         },
-      )
-      .expect("Failed to open the greeter window");
+      );
+      cx.spawn(async move |_| {
+        opening.await.expect("Failed to open the greeter window");
+      })
+      .detach();
     });
 }
 

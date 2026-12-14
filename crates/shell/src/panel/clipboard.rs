@@ -334,17 +334,12 @@ mod tests {
       cx.set_global(corona_config::Config::default());
       ClipboardHistory::install(store, cx);
     });
-    let (window, panel) = cx.update(|cx| {
-      let mut panel = None;
-      let window = gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-        let view = cx.new(|cx| ClipboardPanel::init(window, cx));
-        panel = Some(view.clone());
-        view
+    let opening = cx.update(|cx| {
+      gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+        cx.new(|cx| ClipboardPanel::init(window, cx))
       })
-      .unwrap()
-      .0;
-      (window, panel.unwrap())
     });
+    let (window, panel) = cx.foreground_executor().block_test(opening).unwrap();
     let shown = |cx: &mut TestAppContext| {
       cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);

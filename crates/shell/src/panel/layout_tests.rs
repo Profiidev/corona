@@ -92,7 +92,12 @@ impl PlatformHeadlessRenderer for Recorder {
     for s in &scene.polychrome_sprites {
       add(Kind::Icon, s.bounds, &s.content_mask);
     }
+    // the painted path keeps its geometry private, its paint has it
+    let mut paints = Vec::new();
     for p in &scene.paths {
+      p.append_to(&mut paints, &mut Vec::new(), &mut Vec::new());
+    }
+    for p in &paints {
       add(Kind::Line, p.bounds, &p.content_mask);
     }
     for u in &scene.underlines {

@@ -1,7 +1,7 @@
 diff --git a/crates/gpui/src/platform.rs b/crates/gpui/src/platform.rs
 --- a/crates/gpui/src/platform.rs
 +++ b/crates/gpui/src/platform.rs
-@@ -1418,6 +1418,8 @@
+@@ -1480,6 +1480,8 @@
      fn set_exclusive_zone(&self, _zone: Pixels) {}
      #[cfg(all(target_os = "linux", feature = "wayland"))]
      fn set_exclusive_edge(&self, _edge: layer_shell::Anchor) {}
@@ -10,10 +10,9 @@ diff --git a/crates/gpui/src/platform.rs b/crates/gpui/src/platform.rs
      fn set_input_region(&self, _region: Option<&[Bounds<Pixels>]>) {}
      fn window_decorations(&self) -> Decorations {
          Decorations::Server
-diff --git a/crates/gpui/src/window.rs b/crates/gpui/src/window.rs
 --- a/crates/gpui/src/window.rs
 +++ b/crates/gpui/src/window.rs
-@@ -2728,6 +2728,14 @@
+@@ -3174,6 +3174,14 @@
          self.platform_window.set_exclusive_edge(edge);
      }
  

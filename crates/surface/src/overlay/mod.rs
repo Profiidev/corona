@@ -1,24 +1,27 @@
 //! Fullscreen layer-shell overlays: their window options, the state of the
 //! open ones and the shared password dialog
 
-use anyhow::Context as _;
+use anyhow::anyhow;
 use corona_compositor::CompositorExt;
 use corona_config::APP_NAME;
 use corona_utils::display::display_id_for;
 use gpui_kit::{
   AnyWindowHandle, App, AppContext, Bounds, DisplayId, Entity, Global, Pixels, Render, Size,
-  Styled, Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowKind,
-  WindowOptions,
+  Styled, Task, Window, WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowHandle,
+  WindowKind, WindowOptions,
   base::Root,
   layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions},
   point, px,
 };
+
+use crate::per_display::{Opening, erased};
 
 pub mod password;
 pub mod wallpaper;
 
 pub trait OverlayState: Global + Sized {
   fn overlays(&self) -> &[AnyWindowHandle];
+  fn overlays_mut(&mut self) -> &mut Vec<AnyWindowHandle>;
 
   fn get(cx: &mut App) -> Option<&mut Self> {
     if cx.has_global::<Self>() {
@@ -50,6 +53,35 @@ pub trait OverlayState: Global + Sized {
       let _ = handle.update(cx, |_, window, _| window.refresh());
     }
   }
+}
+
+/// Adds the window `opening` makes to `S`'s overlays once open. One opened for an `S` that is
+/// closed by then (`mine` tells) is closed too, and a failure closes `S`, as one missing
+/// overlay leaves it unusable.
+pub fn keep_overlay<S: OverlayState, V: 'static>(
+  opening: Task<anyhow::Result<WindowHandle<V>>>,
+  mine: impl Fn(&S) -> bool + 'static,
+  cx: &App,
+) {
+  cx.spawn(async move |cx| {
+    let opened = opening.await;
+    cx.update(|cx| {
+      let mine = cx.try_global::<S>().is_some_and(&mine);
+      match opened {
+        Ok(handle) if mine => cx.global_mut::<S>().overlays_mut().push(handle.into()),
+        Ok(handle) => {
+          let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
+        Err(e) => {
+          tracing::error!("Failed to open an overlay: {e:#}");
+          if mine {
+            S::close(None, cx);
+          }
+        }
+      }
+    });
+  })
+  .detach();
 }
 
 /// A transparent layer-shell window `size` big; a zero size follows the anchors
@@ -109,20 +141,21 @@ pub fn open_on_focused<V: Render>(
   namespace: &str,
   tweak: impl FnOnce(&mut LayerShellOptions),
   cx: &mut App,
-  build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
-) -> anyhow::Result<AnyWindowHandle> {
+  build: impl FnOnce(&mut Window, &mut App) -> Entity<V> + 'static,
+) -> Opening {
   let monitor = cx.compositor().active_monitor(cx).name.clone();
-  let display = display_id_for(&monitor, cx)
-    .or_else(|| cx.primary_display().map(|d| d.id()))
-    .context("no display for the focused monitor")?;
+  let Some(display) = display_id_for(&monitor, cx).or_else(|| cx.primary_display().map(|d| d.id()))
+  else {
+    return Task::ready(Err(anyhow!("no display for the focused monitor")));
+  };
   let mut layer = fullscreen_layer(namespace);
   tweak(&mut layer);
-  let handle = cx.open_window(
+  let opening = cx.open_window(
     layer_options(layer, Some(display), Size::default()),
     |window, cx| {
       let view = build(window, cx);
       root(view, window, cx)
     },
-  )?;
-  Ok(handle.into())
+  );
+  erased(opening, cx)
 }

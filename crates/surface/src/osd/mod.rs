@@ -5,14 +5,15 @@ use corona_compositor::CompositorExt;
 use corona_config::{ConfigProvider, OsdPosition};
 use corona_utils::display::display_id_for;
 use gpui_kit::{
-  AnyView, AnyWindowHandle, App, AppContext, Context, DisplayId, Global, IntoElement,
-  ParentElement, Pixels, Render, SharedString, Size, Styled, Task, WeakEntity, Window,
-  WindowOptions,
+  AnyView, AnyWindowHandle, App, AppContext, Context, DisplayId, Entity, Global, IntoElement,
+  ParentElement, Pixels, Render, SharedString, Size, Styled, Task, Window, WindowOptions,
   component::ActiveTheme,
   div,
   layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions},
   px,
 };
+
+use tracing::error;
 
 use crate::overlay::{layer_options, root};
 
@@ -111,8 +112,9 @@ struct Shown {
   kind: &'static str,
   display: Option<DisplayId>,
   size: Size<Pixels>,
-  handle: AnyWindowHandle,
-  view: WeakEntity<BaseOsd>,
+  /// `None` while the window opens
+  handle: Option<AnyWindowHandle>,
+  view: Entity<BaseOsd>,
   _hide: Task<()>,
 }
 
@@ -148,21 +150,26 @@ impl OsdState {
       .global_mut::<OsdState>()
       .shown
       .take_if(|s| s.display == display)
-      .and_then(|shown| Some((shown.handle, shown.view.upgrade()?, shown.size)));
+      // a window the compositor closed is opened again
+      .filter(|s| s.handle.is_none_or(|h| h.update(cx, |_, _, _| ()).is_ok()));
     let (handle, base) = match reused {
-      Some((handle, base, old_size)) => {
-        base.update(cx, |base, cx| {
+      Some(shown) => {
+        shown.view.update(cx, |base, cx| {
           base.content = view;
           cx.notify();
         });
-        if old_size != size {
+        if let Some(handle) = shown.handle
+          && shown.size != size
+        {
           let _ = handle.update(cx, |_, window, _| window.resize(size));
         }
-        (handle, base.downgrade())
+        (shown.handle, shown.view)
       }
       None => {
         Self::hide(cx);
-        Self::open(view, size, display, cx)?
+        let base = cx.new(|_| BaseOsd { content: view });
+        Self::open(base.clone(), size, display, cx);
+        (None, base)
       }
     };
 
@@ -181,16 +188,11 @@ impl OsdState {
     Ok(())
   }
 
-  fn open(
-    content: AnyView,
-    size: Size<Pixels>,
-    display: Option<DisplayId>,
-    cx: &mut App,
-  ) -> Result<(AnyWindowHandle, WeakEntity<BaseOsd>)> {
-    let mut base = WeakEntity::new_invalid();
+  /// Opens the window showing `base`, kept once open if `base` is still the one shown
+  fn open(base: Entity<BaseOsd>, size: Size<Pixels>, display: Option<DisplayId>, cx: &mut App) {
     let config = &cx.config().osd;
     let (anchor, margin) = edge(config.position, px(config.offset));
-    let handle = cx.open_window(
+    let opening = cx.open_window(
       WindowOptions {
         inactive_frame_interval: None,
         ..layer_options(
@@ -207,23 +209,54 @@ impl OsdState {
           size,
         )
       },
-      |window, cx| {
-        window.set_input_region(Some(&[]));
-        let view = cx.new(|_| BaseOsd { content });
-        base = view.downgrade();
-        root(view, window, cx)
+      {
+        let base = base.clone();
+        move |window, cx| {
+          window.set_input_region(Some(&[]));
+          root(base, window, cx)
+        }
       },
-    )?;
-    Ok((handle.into(), base))
+    );
+    cx.spawn(async move |cx| {
+      let opened = opening.await.map(AnyWindowHandle::from);
+      cx.update(|cx| {
+        let state = cx.global_mut::<OsdState>();
+        let shown = state
+          .shown
+          .as_mut()
+          .filter(|s| s.view == base && s.handle.is_none());
+        match (opened, shown) {
+          (Ok(handle), Some(shown)) => {
+            shown.handle = Some(handle);
+            // reused for a differently sized OSD while it opened
+            if shown.size != size {
+              let size = shown.size;
+              let _ = handle.update(cx, |_, window, _| window.resize(size));
+            }
+          }
+          // hidden, or replaced, while it opened
+          (Ok(handle), None) => {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+          }
+          (Err(e), shown) => {
+            error!("Failed to open the OSD: {e:#}");
+            if shown.is_some() {
+              state.shown = None;
+            }
+          }
+        }
+      });
+    })
+    .detach();
   }
 
   pub fn hide(cx: &mut App) {
     let Some(shown) = cx.global_mut::<OsdState>().shown.take() else {
       return;
     };
-    let _ = shown
-      .handle
-      .update(cx, |_, window, _| window.remove_window());
+    if let Some(handle) = shown.handle {
+      let _ = handle.update(cx, |_, window, _| window.remove_window());
+    }
   }
 
   pub fn hide_osd<T: Osd>(cx: &mut App) {
@@ -309,13 +342,42 @@ mod tests {
     cx.update(|cx| Duration::from_millis(cx.config().osd.hide_delay_ms))
   }
 
+  /// What is shown, once its window is open
   fn shown(cx: &mut TestAppContext) -> Option<(&'static str, AnyWindowHandle, Size<Pixels>)> {
+    cx.run_until_parked();
     cx.update(|cx| {
-      cx.global::<OsdState>()
-        .shown
-        .as_ref()
-        .map(|s| (s.kind, s.handle, s.size))
+      let s = cx.global::<OsdState>().shown.as_ref()?;
+      Some((s.kind, s.handle?, s.size))
     })
+  }
+
+  #[gpui_kit::test]
+  fn showing_again_while_it_opens_opens_one_window(cx: &mut TestAppContext) {
+    test_support::setup(cx);
+    let before = windows(cx);
+    cx.update(|cx| {
+      cx.show_osd(OsdA).unwrap();
+      cx.show_osd(OsdB).unwrap();
+    });
+    let (name, handle, size_b) = shown(cx).unwrap();
+    assert_eq!(name, OsdB::KIND);
+    assert_eq!(size_b, size(px(204.), px(34.)));
+    assert_eq!(windows(cx), before + 1);
+    let bounds = cx.update(|cx| handle.update(cx, |_, window, _| window.bounds().size));
+    assert_eq!(bounds.unwrap(), size_b);
+  }
+
+  #[gpui_kit::test]
+  fn hiding_while_it_opens_opens_none(cx: &mut TestAppContext) {
+    test_support::setup(cx);
+    let before = windows(cx);
+    cx.update(|cx| {
+      cx.show_osd(OsdA).unwrap();
+      OsdState::hide(cx);
+    });
+    cx.run_until_parked();
+    assert!(shown(cx).is_none());
+    assert_eq!(windows(cx), before);
   }
 
   #[test]

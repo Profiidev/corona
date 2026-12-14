@@ -102,7 +102,7 @@ fn fetch(
   let host = parts.uri.host().context("URL without a host")?;
   let port = parts.uri.port_u16().unwrap_or(443);
   let name = ServerName::try_from(host.trim_matches(['[', ']']).to_string())?;
-  let provider = Arc::new(rustls::crypto::ring::default_provider());
+  let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
   let verifier = Pinning {
     key: key.to_string(),
     pins: pins.to_path_buf(),
@@ -180,8 +180,8 @@ fn fetch(
 }
 
 fn fingerprint(cert: &[u8]) -> String {
-  let digest = ring::digest::digest(&ring::digest::SHA256, cert);
-  digest.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+  let digest = <sha2::Sha256 as sha2::Digest>::digest(cert);
+  digest.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Whether `print` is pinned for `key`, an error if another one is.
@@ -303,7 +303,7 @@ pub(crate) mod tests {
     let cert = std::fs::read(dir.join(format!("cert-{which}.der"))).unwrap();
     let key = std::fs::read(dir.join(format!("key-{which}.der"))).unwrap();
     let config =
-      ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+      ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
         .with_safe_default_protocol_versions()
         .unwrap()
         .with_no_client_auth()

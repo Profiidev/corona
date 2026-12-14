@@ -310,8 +310,9 @@ pub fn item(
   SettingItem::new(title, field).description(description.into())
 }
 
+/// The settings view, its window `None` while it opens
 #[derive(Default)]
-struct OpenSettings(Option<(AnyWindowHandle, Entity<SettingsWindow>)>);
+struct OpenSettings(Option<(Option<AnyWindowHandle>, Entity<SettingsWindow>)>);
 
 impl Global for OpenSettings {}
 
@@ -345,7 +346,7 @@ impl Render for SettingsWindow {
 
 /// The settings window, while it is open
 pub fn window(cx: &App) -> Option<AnyWindowHandle> {
-  let (handle, _) = cx.try_global::<OpenSettings>()?.0.clone()?;
+  let handle = cx.try_global::<OpenSettings>()?.0.as_ref()?.0?;
   // gone once the user closed it
   cx.windows().contains(&handle).then_some(handle)
 }
@@ -354,7 +355,11 @@ pub fn window(cx: &App) -> Option<AnyWindowHandle> {
 pub fn open(page: Option<&str>, cx: &mut App) -> Result<()> {
   let index =
     (cx.settings().index(page)).with_context(|| format!("unknown settings page {page:?}"))?;
-  if let Some(handle) = window(cx) {
+  let opening = cx
+    .try_global::<OpenSettings>()
+    .and_then(|o| o.0.as_ref())
+    .is_some_and(|(handle, _)| handle.is_none());
+  if let Some(handle) = window(cx).map(Some).or(opening.then_some(None)) {
     if page.is_some()
       && let Some((_, view)) = cx.global::<OpenSettings>().0.clone()
     {
@@ -364,7 +369,10 @@ pub fn open(page: Option<&str>, cx: &mut App) -> Result<()> {
         cx.notify();
       });
     }
-    return handle.update(cx, |_, window, _| window.activate_window());
+    // one still opening activates once open
+    return handle.map_or(Ok(()), |h| {
+      h.update(cx, |_, window, _| window.activate_window())
+    });
   }
   if let Some(on_open) = cx.settings().on_open {
     on_open(cx);
@@ -385,27 +393,53 @@ pub fn open(page: Option<&str>, cx: &mut App) -> Result<()> {
     app_id: Some(APP_NAME_SETTINGS.to_string()),
     ..Default::default()
   };
-  let view_out = std::rc::Rc::new(std::cell::RefCell::new(None));
-  let handle = cx.open_window(options, |window, cx| {
-    let view = cx.new(|cx| SettingsWindow {
-      focus: cx.focus_handle(),
-      page: index,
-      generation: 0,
+  let view = cx.new(|cx| SettingsWindow {
+    focus: cx.focus_handle(),
+    page: index,
+    generation: 0,
+  });
+  cx.set_global(OpenSettings(Some((None, view.clone()))));
+  let opening = cx.open_window(options, {
+    let view = view.clone();
+    move |window, cx| {
+      // so tab moves through the fields from the start
+      window.focus(&view.read(cx).focus.clone(), cx);
+      window.activate_window();
+      cx.new(|cx| Root::new(view, window, cx))
+    }
+  });
+  cx.spawn(async move |cx| {
+    let opened = opening.await;
+    cx.update(|cx| {
+      let open = &mut cx.global_mut::<OpenSettings>().0;
+      let wanted = open
+        .as_ref()
+        .is_some_and(|(handle, v)| handle.is_none() && *v == view);
+      match opened {
+        Ok(handle) if wanted => *open = Some((Some(handle.into()), view)),
+        // closed while it opened
+        Ok(handle) => {
+          let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
+        Err(e) => {
+          tracing::error!("Failed to open the settings: {e:#}");
+          if wanted {
+            *open = None;
+          }
+        }
+      }
     });
-    *view_out.borrow_mut() = Some(view.clone());
-    // so tab moves through the fields from the start
-    window.focus(&view.read(cx).focus.clone(), cx);
-    window.activate_window();
-    cx.new(|cx| Root::new(view, window, cx))
-  })?;
-  let view = view_out.take().expect("the window built its view");
-  cx.set_global(OpenSettings(Some((handle.into(), view))));
+  })
+  .detach();
   Ok(())
 }
 
 pub fn close(cx: &mut App) {
   if let Some(handle) = window(cx) {
     let _ = handle.update(cx, |_, window, _| window.remove_window());
+  } else if cx.has_global::<OpenSettings>() {
+    // still opening: it closes once open
+    cx.global_mut::<OpenSettings>().0 = None;
   }
 }
 
@@ -511,6 +545,7 @@ mod tests {
     setup(cx);
     for page in cx.update(|cx| cx.settings().ids()) {
       cx.update(|cx| open(Some(page), cx)).unwrap();
+      cx.run_until_parked();
       let handle = cx.update(|cx| window(cx)).expect("settings open");
       cx.update_window(handle, |_, window, cx| window.render_frame(cx))
         .unwrap();
@@ -524,6 +559,7 @@ mod tests {
   fn toggle_opens_once(cx: &mut TestAppContext) {
     setup(cx);
     cx.update(|cx| toggle(None, cx)).unwrap();
+    cx.run_until_parked();
     let first = cx.update(|cx| window(cx)).expect("opened");
     // opening again keeps the window
     cx.update(|cx| open(Some("bar"), cx)).unwrap();

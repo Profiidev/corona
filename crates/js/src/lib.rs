@@ -70,7 +70,10 @@ fn now<F: Future>(fut: F) -> F::Output {
 pub fn with<R>(ctx: &AsyncContext, f: impl for<'js> FnOnce(Ctx<'js>) -> R) -> R {
   now(ctx.with(|ctx| {
     let out = f(ctx.clone());
-    while ctx.execute_pending_job() {}
+    // a failed job stops the drain, the rest of the queue still has to run
+    while let Err(e) = ctx.drain_jobs() {
+      tracing::warn!("js job failed: {e}");
+    }
     out
   }))
 }

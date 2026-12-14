@@ -1,15 +1,14 @@
 use std::rc::Rc;
 
 use corona_auth::polkit::Polkit;
-use gpui_kit::{
-  AnyWindowHandle, App, AppContext, Context, IntoElement, Render, SharedString, Window,
-};
+use gpui_kit::{App, AppContext, Context, IntoElement, Render, SharedString, Window};
 use rust_i18n::t;
 
 use corona_surface::overlay::{
   open_on_focused,
   password::{PasswordCard, PasswordForm, follow_queue},
 };
+use corona_surface::per_display::Opening;
 
 const NAMESPACE: &str = "corona_polkit";
 
@@ -20,7 +19,7 @@ pub(crate) fn init(cx: &mut App) {
   follow_queue(requests, "polkit", |r| r.cookie.clone(), open_dialog, cx);
 }
 
-fn open_dialog(cx: &mut App) -> anyhow::Result<AnyWindowHandle> {
+fn open_dialog(cx: &mut App) -> Opening {
   open_on_focused(
     NAMESPACE,
     |_| {},

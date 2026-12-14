@@ -3,8 +3,8 @@ use corona_config::{ConfigProvider, placement::Placement};
 use corona_utils::error::ErrorLogExt;
 use gpui_kit::{
   AnyWindowHandle, App, AppContext, Bounds, Context, Div, ElementId, Focusable, Global,
-  InteractiveElement, KeyDownEvent, ParentElement, Pixels, Render, Size, Stateful, Styled, Window,
-  component::ActiveTheme, div, px,
+  InteractiveElement, KeyDownEvent, ParentElement, Pixels, Render, Size, Stateful, Styled, Task,
+  Window, component::ActiveTheme, div, px,
 };
 
 pub const WIDTH: f32 = 240.;
@@ -14,13 +14,20 @@ const PADDING: f32 = 4.;
 const BORDER: f32 = 1.;
 const GAP: f32 = 4.;
 
+/// The open popup, and which opening is wanted: one that opens after a newer open, or a
+/// close, is closed at once
 #[derive(Default)]
-struct OpenPopup(Option<AnyWindowHandle>);
+struct OpenPopup {
+  handle: Option<AnyWindowHandle>,
+  wanted: u64,
+}
 
 impl Global for OpenPopup {}
 
 fn close_open(cx: &mut App) {
-  let handle = cx.default_global::<OpenPopup>().0.take();
+  let state = cx.default_global::<OpenPopup>();
+  state.wanted += 1;
+  let handle = state.handle.take();
   if let Some(handle) = handle {
     let _ = handle.update(cx, |_, window, _| window.remove_window());
   }
@@ -38,7 +45,7 @@ pub fn open<V: Render + Focusable>(
   build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
 ) {
   let placement = BarState::placement(window, cx);
-  open_at(anchor, size, placement, window, cx, build);
+  open_at(anchor, size, placement, window, cx, build).detach();
 }
 
 pub fn open_at<V: Render + Focusable>(
@@ -48,8 +55,10 @@ pub fn open_at<V: Render + Focusable>(
   window: &mut Window,
   cx: &mut App,
   build: impl FnOnce(&mut Window, &mut Context<V>) -> V + 'static,
-) -> bool {
+) -> Task<bool> {
+  // resolves to whether `build` ran: a popup closed again at once was built all the same
   close_open(cx);
+  let wanted = cx.global::<OpenPopup>().wanted;
   let options = popup_options(
     window.window_handle(),
     anchor,
@@ -58,17 +67,27 @@ pub fn open_at<V: Render + Focusable>(
     px(GAP),
     true,
   );
-  let opened = cx.open_window(options, |window, cx| {
+  let opening = cx.open_window(options, |window, cx| {
     let view = cx.new(|cx| build(window, cx));
     let focus = view.read(cx).focus_handle(cx);
     window.focus(&focus, cx);
     root(view, window, cx)
   });
-  let Ok(handle) = opened.log_err() else {
-    return false;
-  };
-  cx.set_global(OpenPopup(Some(handle.into())));
-  true
+  cx.spawn(async move |cx| {
+    let Ok(handle) = opening.await.log_err() else {
+      return false;
+    };
+    let handle = AnyWindowHandle::from(handle);
+    cx.update(|cx| {
+      let state = cx.global_mut::<OpenPopup>();
+      if state.wanted == wanted {
+        state.handle = Some(handle);
+      } else {
+        let _ = handle.update(cx, |_, window, _| window.remove_window());
+      }
+      true
+    })
+  })
 }
 
 pub fn frame<V: Focusable>(view: &V, cx: &mut Context<V>) -> Div {
