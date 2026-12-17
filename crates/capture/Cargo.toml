@@ -26,3 +26,5 @@ wayland-protocols.workspace = true
 [dev-dependencies]
 tempfile.workspace = true
 gpui-kit = { workspace = true, features = ["test-support"] }
+wayland-server.workspace = true
+wayland-protocols = { workspace = true, features = ["server"] }
