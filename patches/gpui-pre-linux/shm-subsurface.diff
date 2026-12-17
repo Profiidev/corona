@@ -99,7 +99,7 @@
              self.0.frame_loop.set(FrameLoop::AwaitingCallback);
 --- /dev/null
 +++ b/crates/gpui_linux/src/linux/wayland/shm_surfaces.rs
-@@ -0,0 +1,254 @@
+@@ -0,0 +1,264 @@
 +//! Plain memory (shm) surfaces of a scene, shown as subsurfaces below the
 +//! window instead of being uploaded to the GPU. The renderer erases the
 +//! window where they are, so what is painted after them still draws on top.
@@ -218,9 +218,19 @@
 +            if let Some(alpha) = &layer.alpha {
 +                alpha.set_multiplier(shown.alpha);
 +            }
-+            if layer.shown.is_none_or(|s| s.buffer != key) {
++            let new_buffer = layer.shown.is_none_or(|s| s.buffer != key);
++            // Hyprland takes a new viewport destination only along with a
++            // buffer: without one a zooming surface keeps an old size
++            let resized = layer
++                .shown
++                .is_some_and(|s| s.size != shown.size || s.source != shown.source);
++            if new_buffer || resized {
 +                layer.surface.attach(Some(&self.buffers[&key].wl), 0, 0);
-+                layer.surface.damage_buffer(0, 0, i32::MAX, i32::MAX);
++                // the same pixels: a token damage, not a full re-upload
++                match new_buffer {
++                    true => layer.surface.damage_buffer(0, 0, i32::MAX, i32::MAX),
++                    false => layer.surface.damage_buffer(0, 0, 1, 1),
++                }
 +            }
 +            layer.surface.commit();
 +            layer.shown = Some(shown);
