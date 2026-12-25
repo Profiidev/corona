@@ -68,6 +68,9 @@ gpui_component:
     month.December:
       en: December
       de: Dezember
+    year_first:
+      en: 'false'
+      de: 'false'
   DatePicker:
     placeholder:
       en: Select date
@@ -171,6 +174,12 @@ gpui_component:
     Hide Password:
       en: Hide password
       de: Passwort verbergen
+    Fold:
+      en: Fold
+      de: Einklappen
+    Unfold:
+      en: Unfold
+      de: Ausklappen
     Decrement:
       en: Decrement
       de: Verringern
@@ -421,3 +430,37 @@ gpui_component:
     ViewerFiles:
       en: 'Diff for %{count} files'
       de: 'Diff für %{count} Dateien'
+  Inspector:
+    accessibility:
+      en: 'Accessibility'
+      de: 'Barrierefreiheit'
+    focusable:
+      en: 'Focusable'
+      de: 'Fokussierbar'
+    focused:
+      en: 'Focused'
+      de: 'Fokussiert'
+    inactive:
+      en: 'Connect assistive technology to inspect the accessibility tree.'
+      de: 'Verbinde eine assistive Technologie, um den Barrierefreiheitsbaum zu prüfen.'
+    name:
+      en: 'Name'
+      de: 'Name'
+    no:
+      en: 'No'
+      de: 'Nein'
+    role:
+      en: 'Role'
+      de: 'Rolle'
+    styles:
+      en: 'Styles'
+      de: 'Stile'
+    unlabeled:
+      en: 'No explicit label'
+      de: 'Keine explizite Beschriftung'
+    unmatched:
+      en: 'No accessibility node matches this element.'
+      de: 'Kein Barrierefreiheitsknoten passt zu diesem Element.'
+    yes:
+      en: 'Yes'
+      de: 'Ja'

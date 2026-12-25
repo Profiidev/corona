@@ -89,9 +89,9 @@ corona-zbus-nm-secret-agent-manager = "0.1.0"
 corona-zbus-upower = "0.1.0"
 
 # GPUI ecosystem
-gpui-fps = "1.0.0"
+gpui-fps = "1.1.0"
 # default features minus x11 (corona is Wayland-only) and web-threads (wasm-only)
-gpui-kit = { version = "1.0.0", default-features = false, features = [
+gpui-kit = { version = "1.1.0", default-features = false, features = [
   "gpui-pre",
   "component",
   "assets"
@@ -145,7 +145,7 @@ futures = "0.3.34"
 futures-channel = "0.3.34"
 futures-lite = "2.7.0"
 smol = "2.0.2"
-tokio = { version = "1.54.2", features = [
+tokio = { version = "1.55.0", features = [
   "rt-multi-thread",
   "net",
   "io-util",
@@ -176,7 +176,7 @@ specta = { version = "=2.0.0-rc.28", features = [
 specta-serde = "0.0.15"
 specta-typescript = "0.0.15"
 swc_common = "28"
-swc_ts_fast_strip = "61.0.0"
+swc_ts_fast_strip = "62.0.0"
 
 # Networking, HTTP, and TLS
 http-body-util = "0.1.5"
@@ -210,8 +210,8 @@ rust-i18n-support = { version = "4.2.4", features = ["codegen"] }
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 clap_complete = { version = "4.6.12", features = ["unstable-dynamic"] }
-tracing = "0.1.44"
-tracing-subscriber = "0.3.23"
+tracing = "0.1.45"
+tracing-subscriber = "0.3.24"
 
 # OS, filesystem, and low-level
 bindgen = { version = "0.69", default-features = false, features = ["runtime"] }
@@ -222,8 +222,8 @@ glob = "0.3.4"
 ignore = "0.4.35"
 include_dir = "0.7.4"
 libc = "0.2"
-notify = "9.0.0"
-rustix = "1.1.6"
+notify = "9.0.1"
+rustix = "1.1.7"
 tempfile = "3.27.0"
 insta = "1.49.0"
 
@@ -244,8 +244,8 @@ regex = "1.13.2"
 sha1 = "0.11"
 sha2 = "0.11"
 unicode_names2 = "4.0.0"
-uuid = { version = "1.29.3", features = ["v5"] }
-zstd = "0.14.5"
+uuid = { version = "1.30.0", features = ["v5"] }
+zstd = "0.14.6"
 
 [package]
 name = "corona"
