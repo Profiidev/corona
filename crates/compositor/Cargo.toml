@@ -20,6 +20,8 @@ serde_json.workspace = true
 tracing.workspace = true
 flume.workspace = true
 chardetng.workspace = true
+# chardetng hands out its Encoding without the `alloc` feature `decode` needs
+encoding_rs.workspace = true
 
 [dev-dependencies]
 gpui-kit = { workspace = true, features = ["test-support"] }

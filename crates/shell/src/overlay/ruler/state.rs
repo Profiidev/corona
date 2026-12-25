@@ -14,7 +14,7 @@ use crate::overlay::{
   ruler::{mode::RulerMode, overlay::Overlay},
   screenshot::state::{LAUNCHER_POLL, LAUNCHER_SETTLE, launcher_wait_over},
 };
-use corona_surface::overlay::{OverlayState, root, transparent_fullscreen_options};
+use corona_surface::overlay::{OverlayState, keep_overlay, root, transparent_fullscreen_options};
 
 const NAMESPACE: &str = "corona_ruler";
 const TOLERANCE_STEP: u8 = 5;
@@ -33,6 +33,10 @@ impl Global for RulerState {}
 impl OverlayState for RulerState {
   fn overlays(&self) -> &[AnyWindowHandle] {
     &self.overlays
+  }
+
+  fn overlays_mut(&mut self) -> &mut Vec<AnyWindowHandle> {
+    &mut self.overlays
   }
 }
 
@@ -135,32 +139,29 @@ impl RulerState {
       }
 
       let fps = fps(monitor.refresh_rate, cap);
-      let mut view = None;
-      let handle = cx.open_window(
-        transparent_fullscreen_options(NAMESPACE, display.id()),
-        |window, cx| {
-          let overlay = cx.new(|cx| {
-            let mut overlay = Overlay::new(name, image, scale, local, fps, cx);
-            if live {
-              LiveFeed::start(&mut overlay, fps, false, cx);
-            }
-            overlay
-          });
-          let focus = overlay.read(cx).focus.clone();
-          window.focus(&focus, cx);
-          view = Some(overlay.clone());
-          root(overlay, window, cx)
-        },
-      )?;
-
+      let overlay = cx.new(|cx| {
+        let mut overlay = Overlay::new(name, image, scale, local, fps, cx);
+        if live {
+          LiveFeed::start(&mut overlay, fps, false, cx);
+        }
+        overlay
+      });
       let Some(state) = Self::get(cx) else {
         bail!("RulerState was removed while opening overlay");
       };
-      state.overlays.push(handle.into());
-      state.views.extend(view);
+      state.views.push(overlay.clone());
+      let opening = cx.open_window(transparent_fullscreen_options(NAMESPACE, display.id()), {
+        let overlay = overlay.clone();
+        move |window, cx| {
+          let focus = overlay.read(cx).focus.clone();
+          window.focus(&focus, cx);
+          root(overlay, window, cx)
+        }
+      });
+      keep_overlay(opening, move |s: &Self| s.views.contains(&overlay), cx);
     }
 
-    if Self::get(cx).is_none_or(|s| s.overlays.is_empty()) {
+    if Self::get(cx).is_none_or(|s| s.views.is_empty()) {
       bail!("no display matched a captured monitor");
     }
     Ok(())

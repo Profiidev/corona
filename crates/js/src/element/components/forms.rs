@@ -7,7 +7,7 @@
 use gpui_kit::{
   AnyElement, App, AppContext, Axis, ElementId, Entity, Focusable, Hsla, IntoElement, Keystroke,
   ParentElement, Refineable, RenderOnce, SharedString, StyleRefinement, Styled, WeakEntity, Window,
-  base::{self, CheckboxState, StepAction},
+  base::{self, CheckboxState, StepAction, ValueMapping},
   component::{
     ActiveTheme as _, Disableable, FocusableExt, Selectable, Sizable,
     button::{Button, ButtonVariant, ButtonVariants, Toggle, ToggleVariants},
@@ -28,7 +28,7 @@ use gpui_kit::{
     radio::{Radio, RadioGroup},
     rating::Rating,
     select::{SearchableVec, Select, SelectEvent, SelectItem, SelectState},
-    slider::{Slider, SliderEvent, SliderScale, SliderState, SliderValue},
+    slider::{Slider, SliderEvent, SliderState, SliderValue},
     switch::Switch,
     time_field::{TimeField, TimeFieldEvent, TimeFieldState},
   },
@@ -1645,7 +1645,7 @@ fn slider_state<'js>(ctx: Ctx<'js>, first: Opt<Value<'js>>) -> Result<Class<'js,
         state = state.step(step);
       }
       if o.get::<_, Option<String>>("scale")?.as_deref() == Some("logarithmic") {
-        state = state.scale(SliderScale::Logarithmic);
+        state = state.mapping(ValueMapping::Logarithmic);
       }
       if let Some(value) = o.get::<_, Option<SliderVal>>("value")? {
         state = state.default_value(value.0);

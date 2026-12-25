@@ -1,8 +1,8 @@
---- a/crates/gpui_wgpu/Cargo.toml
-+++ b/crates/gpui_wgpu/Cargo.toml
-@@ -145,6 +145,9 @@
- [dependencies.wgpu]
- version = "29.0.4"
+--- a/crates/gpui_renderer_wgpu/Cargo.toml
++++ b/crates/gpui_renderer_wgpu/Cargo.toml
+@@ -183,6 +183,9 @@
+ [target.'cfg(target_family = "wasm")'.dependencies.js-sys]
+ version = "0.3"
  
 +[target.'cfg(target_os = "linux")'.dependencies.ash]
 +version = "0.38"
@@ -10,18 +10,9 @@
  [target.'cfg(target_family = "wasm")'.dependencies.web-sys]
  version = "0.3"
  features = ["HtmlCanvasElement"]
---- a/crates/gpui_wgpu/src/gpui_wgpu.rs
-+++ b/crates/gpui_wgpu/src/gpui_wgpu.rs
-@@ -1,4 +1,6 @@
- mod cosmic_text_system;
-+#[cfg(target_os = "linux")]
-+pub mod dmabuf;
- mod wgpu_atlas;
- mod wgpu_context;
- mod wgpu_renderer;
---- a/crates/gpui_wgpu/src/dmabuf.rs
-+++ b/crates/gpui_wgpu/src/dmabuf.rs
-@@ -0,0 +1,353 @@
+--- a/crates/gpui_renderer_wgpu/src/dmabuf.rs
++++ b/crates/gpui_renderer_wgpu/src/dmabuf.rs
+@@ -0,0 +1,355 @@
 +//! [`Dmabuf`]s as wgpu textures: imported into Vulkan without a copy when the
 +//! device can, uploaded through a CPU mapping for plain linear memory.
 +
@@ -122,6 +113,7 @@
 +        format: wgpu::TextureFormat::Bgra8Unorm,
 +        usage,
 +        view_formats: &[],
++        texture_binding_view_dimension: None,
 +    }
 +}
 +
@@ -219,7 +211,7 @@
 +        dmabuf,
 +        wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC,
 +    );
-+    Ok(unsafe { device.create_texture_from_hal::<Vulkan>(raw, &desc, wgpu::TextureUses::UNINITIALIZED) })
++    Ok(unsafe { device.create_texture_from_hal::<Vulkan>(raw, &desc, wgpu::TextureUses::UNINITIALIZED, true) })
 +}
 +
 +/// # Safety
@@ -336,6 +328,7 @@
 +        usage: wgpu::TextureUses::RESOURCE | wgpu::TextureUses::COPY_SRC,
 +        memory_flags: wgpu::hal::MemoryFlags::empty(),
 +        view_formats: Vec::new(),
++        texture_binding_view_dimension: None,
 +    };
 +    // Owns the image and the memory from here on.
 +    Ok(unsafe { device.texture_from_raw(image, &desc, None, vulkan::TextureMemory::Dedicated(memory)) })
@@ -375,9 +368,67 @@
 +    );
 +    Ok(texture)
 +}
---- a/crates/gpui_wgpu/src/wgpu_context.rs
-+++ b/crates/gpui_wgpu/src/wgpu_context.rs
-@@ -419,15 +419,19 @@
+--- a/crates/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs
++++ b/crates/gpui_renderer_wgpu/src/gpui_renderer_wgpu.rs
+@@ -1,4 +1,6 @@
+ mod cosmic_text_system;
++#[cfg(target_os = "linux")]
++pub mod dmabuf;
+ mod wgpu_atlas;
+ mod wgpu_context;
+ mod wgpu_renderer;
+--- a/crates/gpui_renderer_wgpu/src/shaders.wgsl
++++ b/crates/gpui_renderer_wgpu/src/shaders.wgsl
+@@ -1461,23 +1461,21 @@
+ }
+ 
+ // --- surfaces --- //
++// A BGRA dmabuf texture, the format swizzles it to RGBA when sampled.
+ 
+ struct SurfaceParams {
+     bounds: Bounds,
+     content_mask: Bounds,
++    corner_radii: Corners,
++    opaque: u32,
++    _pad0: u32,
++    _pad1: u32,
++    _pad2: u32,
+ }
+ 
+ @group(1) @binding(0) var<uniform> surface_locals: SurfaceParams;
+-@group(1) @binding(1) var t_y: texture_2d<f32>;
+-@group(1) @binding(2) var t_cb_cr: texture_2d<f32>;
+-@group(1) @binding(3) var s_surface: sampler;
+-
+-const ycbcr_to_RGB = mat4x4<f32>(
+-    vec4<f32>( 1.0000f,  1.0000f,  1.0000f, 0.0),
+-    vec4<f32>( 0.0000f, -0.3441f,  1.7720f, 0.0),
+-    vec4<f32>( 1.4020f, -0.7141f,  0.0000f, 0.0),
+-    vec4<f32>(-0.7010f,  0.5291f, -0.8860f, 1.0),
+-);
++@group(1) @binding(1) var t_surface: texture_2d<f32>;
++@group(1) @binding(2) var s_surface: sampler;
+ 
+ struct SurfaceVarying {
+     @builtin(position) position: vec4<f32>,
+@@ -1498,10 +1496,8 @@
+ 
+ @fragment
+ fn fs_surface(input: SurfaceVarying) -> @location(0) vec4<f32> {
+-    let y_cb_cr = vec4<f32>(
+-        textureSampleLevel(t_y, s_surface, input.texture_position, 0.0).r,
+-        textureSampleLevel(t_cb_cr, s_surface, input.texture_position, 0.0).rg,
+-        1.0);
+-
+-    return ycbcr_to_RGB * y_cb_cr;
++    let sample = textureSampleLevel(t_surface, s_surface, input.texture_position, 0.0);
++    let alpha = select(sample.a, 1.0, surface_locals.opaque != 0u);
++    let distance = quad_sdf(input.position.xy, surface_locals.bounds, surface_locals.corner_radii);
++    return blend_color(vec4<f32>(sample.rgb, alpha), saturate(0.5 - distance));
+ }
+--- a/crates/gpui_renderer_wgpu/src/wgpu_context.rs
++++ b/crates/gpui_renderer_wgpu/src/wgpu_context.rs
+@@ -467,16 +467,20 @@
              .using_resolution(adapter.limits())
              .using_alignment(adapter.limits());
  
@@ -388,6 +439,7 @@
 +            memory_hints: wgpu::MemoryHints::MemoryUsage,
 +            trace: wgpu::Trace::Off,
 +            experimental_features: wgpu::ExperimentalFeatures::disabled(),
++            default_queue: wgpu::QueueDescriptor::default(),
 +        };
 +        #[cfg(target_os = "linux")]
 +        let (device, queue) = crate::dmabuf::request_device(adapter, &desc).await?;
@@ -400,14 +452,15 @@
 -                memory_hints: wgpu::MemoryHints::MemoryUsage,
 -                trace: wgpu::Trace::Off,
 -                experimental_features: wgpu::ExperimentalFeatures::disabled(),
+-                default_queue: wgpu::QueueDescriptor::default(),
 -            })
 +            .request_device(&desc)
              .await
              .map_err(|e| anyhow::anyhow!("Failed to create wgpu device: {e}"))?;
  
---- a/crates/gpui_wgpu/src/wgpu_renderer.rs
-+++ b/crates/gpui_wgpu/src/wgpu_renderer.rs
-@@ -84,6 +84,10 @@
+--- a/crates/gpui_renderer_wgpu/src/wgpu_renderer.rs
++++ b/crates/gpui_renderer_wgpu/src/wgpu_renderer.rs
+@@ -98,6 +98,10 @@
  struct SurfaceParams {
      bounds: PodBounds,
      content_mask: PodBounds,
@@ -418,19 +471,19 @@
  }
  
  #[repr(C)]
-@@ -132,7 +136,7 @@
+@@ -131,7 +135,7 @@
      mono_sprites: wgpu::RenderPipeline,
      subpixel_sprites: Option<wgpu::RenderPipeline>,
      poly_sprites: wgpu::RenderPipeline,
 -    #[allow(dead_code)]
 +    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
      surfaces: wgpu::RenderPipeline,
+     premultiplied_alpha: bool,
  }
- 
-@@ -194,6 +198,18 @@
-     path_intermediate_view: Option<wgpu::TextureView>,
-     path_msaa_texture: Option<wgpu::Texture>,
-     path_msaa_view: Option<wgpu::TextureView>,
+@@ -204,6 +208,18 @@
+     globals_buffer: wgpu::Buffer,
+     globals_bind_group: wgpu::BindGroup,
+     instance_data: InstanceData,
 +    /// Keyed by the `Arc<Dmabuf>` address.
 +    #[cfg(target_os = "linux")]
 +    dmabufs: FxHashMap<usize, ImportedDmabuf>,
@@ -446,7 +499,7 @@
  }
  
  struct CachedTextureBindGroup {
-@@ -592,16 +608,6 @@
+@@ -660,16 +676,6 @@
                  wgpu::BindGroupLayoutEntry {
                      binding: 2,
                      visibility: wgpu::ShaderStages::FRAGMENT,
@@ -463,25 +516,25 @@
                      ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                      count: None,
                  },
-@@ -1353,6 +1359,8 @@
-                 path_intermediate_view: None,
-                 path_msaa_texture: None,
-                 path_msaa_view: None,
+@@ -1288,6 +1294,8 @@
+                 globals_buffer,
+                 globals_bind_group,
+                 instance_data,
 +                #[cfg(target_os = "linux")]
 +                dmabufs: FxHashMap::default(),
              },
              atlas,
-             path_globals_offset,
-@@ -1497,6 +1505,8 @@
-                 )
-             })?;
+             gamma_offset,
+@@ -1413,6 +1421,8 @@
+             bytemuck::bytes_of(&globals),
+         );
          self.prepare_texture_bind_groups(scene);
 +        #[cfg(target_os = "linux")]
 +        let surface_bind_groups = self.prepare_surfaces(scene);
- 
-         let mut encoder =
-             self.resources()
-@@ -1609,8 +1619,13 @@
+         self.ensure_depth_texture(size);
+         let depth_view = &self
+             .depth_texture
+@@ -1557,8 +1567,13 @@
                              &mut pass,
                          )?;
                      }
@@ -495,9 +548,9 @@
 +                    // not implemented by the WGPU renderer.
 +                    #[cfg(not(target_os = "linux"))]
                      PrimitiveBatch::Surfaces(_surfaces) => {}
-                 }
-             }
-@@ -1751,6 +1766,94 @@
+                     // Native views are only composited by the Metal renderer.
+                     PrimitiveBatch::NativeViews(_) => {}
+@@ -1739,6 +1754,94 @@
          );
      }
  
@@ -592,57 +645,3 @@
      fn draw_sprites(
          &self,
          sprite_instances: &InstanceBinding,
---- a/crates/gpui_wgpu/src/shaders.wgsl
-+++ b/crates/gpui_wgpu/src/shaders.wgsl
-@@ -1311,23 +1311,21 @@
- }
- 
- // --- surfaces --- //
-+// A BGRA dmabuf texture, the format swizzles it to RGBA when sampled.
- 
- struct SurfaceParams {
-     bounds: Bounds,
-     content_mask: Bounds,
-+    corner_radii: Corners,
-+    opaque: u32,
-+    _pad0: u32,
-+    _pad1: u32,
-+    _pad2: u32,
- }
- 
- @group(1) @binding(0) var<uniform> surface_locals: SurfaceParams;
--@group(1) @binding(1) var t_y: texture_2d<f32>;
--@group(1) @binding(2) var t_cb_cr: texture_2d<f32>;
--@group(1) @binding(3) var s_surface: sampler;
--
--const ycbcr_to_RGB = mat4x4<f32>(
--    vec4<f32>( 1.0000f,  1.0000f,  1.0000f, 0.0),
--    vec4<f32>( 0.0000f, -0.3441f,  1.7720f, 0.0),
--    vec4<f32>( 1.4020f, -0.7141f,  0.0000f, 0.0),
--    vec4<f32>(-0.7010f,  0.5291f, -0.8860f, 1.0),
--);
-+@group(1) @binding(1) var t_surface: texture_2d<f32>;
-+@group(1) @binding(2) var s_surface: sampler;
- 
- struct SurfaceVarying {
-     @builtin(position) position: vec4<f32>,
-@@ -1348,15 +1346,11 @@
- 
- @fragment
- fn fs_surface(input: SurfaceVarying) -> @location(0) vec4<f32> {
--    // Alpha clip after using the derivatives.
-+    let sample = textureSampleLevel(t_surface, s_surface, input.texture_position, 0.0);
-     if (any(input.clip_distances < vec4<f32>(0.0))) {
-         return vec4<f32>(0.0);
-     }
--
--    let y_cb_cr = vec4<f32>(
--        textureSampleLevel(t_y, s_surface, input.texture_position, 0.0).r,
--        textureSampleLevel(t_cb_cr, s_surface, input.texture_position, 0.0).rg,
--        1.0);
--
--    return ycbcr_to_RGB * y_cb_cr;
-+    let alpha = select(sample.a, 1.0, surface_locals.opaque != 0u);
-+    let distance = quad_sdf(input.position.xy, surface_locals.bounds, surface_locals.corner_radii);
-+    return blend_color(vec4<f32>(sample.rgb, alpha), saturate(0.5 - distance));
- }

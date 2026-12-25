@@ -1,5 +1,8 @@
 _version: 2
 gpui_component:
+  Copy:
+    en: Copy
+    de: Kopieren
   Attachment:
     Remove:
       en: Remove
@@ -150,6 +153,15 @@ gpui_component:
       en: Search...
       de: Suchen …
   Input:
+    Whole Word:
+      en: Whole Word
+      de: Ganzes Wort
+    Learn Spelling:
+      en: Learn Spelling
+      de: Schreibweise lernen
+    No Guesses Found:
+      en: No Guesses Found
+      de: Keine Vorschläge gefunden
     Clear:
       en: Clear
       de: Leeren
@@ -203,6 +215,9 @@ gpui_component:
       en: Try a different keyword.
       de: Versuche ein anderes Stichwort.
   Pagination:
+    more_pages:
+      en: More pages
+      de: Weitere Seiten
     previous:
       en: Previous
       de: Zurück
@@ -232,6 +247,26 @@ gpui_component:
     SortBy:
       en: 'Sort by %{column}'
       de: 'Nach %{column} sortieren'
+    SortPriority:
+      en: 'Sort by %{column}, priority %{priority}'
+      de: 'Nach %{column} sortieren, Priorität %{priority}'
+  Rating:
+    Star:
+      en: 'Rate %{value} out of %{max}'
+      de: '%{value} von %{max} bewerten'
+  TitleBar:
+    close:
+      en: Close
+      de: Schließen
+    maximize:
+      en: Maximize
+      de: Maximieren
+    minimize:
+      en: Minimize
+      de: Minimieren
+    restore:
+      en: Restore
+      de: Wiederherstellen
   Chart:
     open:
       en: Open

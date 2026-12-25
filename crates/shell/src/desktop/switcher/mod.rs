@@ -4,7 +4,9 @@ use anyhow::{Context as _, Result};
 use corona_compositor::{Compositor, CompositorExt};
 use corona_config::ConfigProvider;
 use corona_utils::display::display_id_for;
-use gpui_kit::{AnyWindowHandle, App, AppContext, Global, WeakEntity, WindowBackgroundAppearance};
+use gpui_kit::{
+  AnyWindowHandle, App, AppContext, Entity, Global, WeakEntity, WindowBackgroundAppearance,
+};
 
 use crate::{desktop::switcher::view::Switcher, ipc::windows::switcher::Options};
 use corona_surface::overlay::{OverlayState, fullscreen_options, root};
@@ -14,6 +16,8 @@ const NAMESPACE: &str = "corona_switcher";
 pub struct SwitcherState {
   overlays: Vec<AnyWindowHandle>,
   view: WeakEntity<Switcher>,
+  /// Keeps the view while its window opens
+  opening: Option<Entity<Switcher>>,
 }
 
 impl Global for SwitcherState {}
@@ -26,10 +30,18 @@ impl OverlayState for SwitcherState {
   fn overlays(&self) -> &[AnyWindowHandle] {
     &self.overlays
   }
+
+  fn overlays_mut(&mut self) -> &mut Vec<AnyWindowHandle> {
+    &mut self.overlays
+  }
 }
 
 impl SwitcherState {
   pub(crate) fn cycle(options: Options, cx: &mut App) -> Result<()> {
+    // steps need the window's modifiers
+    if Self::get(cx).is_some_and(|s| s.opening.is_some()) {
+      return Ok(());
+    }
     if let Some(state) = Self::get(cx)
       && let (Some(view), Some(handle)) = (state.view.upgrade(), state.overlays.first().copied())
     {
@@ -53,18 +65,43 @@ impl SwitcherState {
     let mut window_options = fullscreen_options(NAMESPACE, display);
     window_options.window_background = WindowBackgroundAppearance::Transparent;
 
-    let mut view = WeakEntity::new_invalid();
-    let handle = cx.open_window(window_options, |window, cx| {
-      let switcher = cx.new(|cx| Switcher::new(options, filter, cx));
-      view = switcher.downgrade();
-      let focus = switcher.read(cx).focus.clone();
-      window.focus(&focus, cx);
-      root(switcher, window, cx)
-    })?;
+    let switcher = cx.new(|cx| Switcher::new(options, filter, cx));
     cx.set_global(SwitcherState {
-      overlays: vec![handle.into()],
-      view,
+      overlays: Vec::new(),
+      view: switcher.downgrade(),
+      opening: Some(switcher.clone()),
     });
+    let opening = cx.open_window(window_options, {
+      let switcher = switcher.clone();
+      move |window, cx| {
+        let focus = switcher.read(cx).focus.clone();
+        window.focus(&focus, cx);
+        root(switcher, window, cx)
+      }
+    });
+    cx.spawn(async move |cx| {
+      let opened = opening.await;
+      cx.update(|cx| {
+        let state = Self::get(cx).filter(|s| s.opening.as_ref() == Some(&switcher));
+        match (opened, state) {
+          (Ok(handle), Some(state)) => {
+            state.overlays.push(handle.into());
+            state.opening = None;
+          }
+          // closed while it opened
+          (Ok(handle), None) => {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+          }
+          (Err(e), state) => {
+            tracing::error!("Failed to open the window switcher: {e:#}");
+            if state.is_some() {
+              cx.remove_global::<SwitcherState>();
+            }
+          }
+        }
+      });
+    })
+    .detach();
     Ok(())
   }
 }

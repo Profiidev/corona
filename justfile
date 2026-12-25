@@ -1,5 +1,5 @@
-gpui_version := "0.3.11"
-gpui_crates := "gpui-pre gpui-pre-linux gpui-pre-wgpu"
+# name@version; reqwest-client stays on gpui-pre, upstream gpui has none
+gpui_crates := "gpui@0.3.0 gpui_platform_linux@0.3.0 gpui_renderer_wgpu@0.3.0 gpui-pre-reqwest-client@0.3.16"
 
 layer_rules := 'hl.layer_rule({ match = { namespace = "corona_panel" }, no_anim = true }) hl.layer_rule({ match = { namespace = "corona_notification" }, no_anim = true }) hl.layer_rule({ match = { namespace = "corona_unlock" }, no_anim = true }) hl.layer_rule({ match = { namespace = "corona_osk" }, no_anim = true }) hl.layer_rule({ match = { namespace = "corona_switcher" }, no_anim = true }) hl.layer_rule({ match = { namespace = "corona_launcher" }, no_anim = true })'
 
@@ -9,15 +9,16 @@ keybinds := 'hl.bind("SUPER + TAB", hl.dsp.exec_cmd("' + corona + ' ipc window s
 
 # The gpui crates with patches/<crate>/*.diff applied. Derived, so gitignored —
 # zed's own crates can't be used directly, they need its entire workspace.
-# `rm -rf vendor` to force a refetch after bumping gpui_version or a patch.
+# `rm -rf vendor` to force a refetch after bumping gpui_crates or a patch.
 vendor:
   #!/usr/bin/env sh
   set -e
   rm -rf vendor
   mkdir -p vendor
-  for c in {{gpui_crates}}; do
-    curl -sL --fail "https://static.crates.io/crates/$c/{{gpui_version}}/download" | tar xz -C vendor
-    mv "vendor/$c-{{gpui_version}}" "vendor/$c"
+  for cv in {{gpui_crates}}; do
+    c="${cv%@*}" v="${cv#*@}"
+    curl -sL --fail "https://static.crates.io/crates/$c/$v/download" | tar xz -C vendor
+    mv "vendor/$c-$v" "vendor/$c"
     for p in "$PWD/patches/$c"/*.diff; do
       [ -e "$p" ] || continue
       (cd "vendor/$c" && patch -p3 --forward < "$p")

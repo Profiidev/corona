@@ -448,10 +448,10 @@ fn a_resized_shm_surface_attaches_its_buffer_again() {
 
   let image = shm_dmabuf(4, 4, &[0x80; 4 * 4 * 4], true).unwrap();
   gpui_kit::application().run(move |cx| {
-    cx.open_window(WindowOptions::default(), |_, cx| {
+    let opening = cx.open_window(WindowOptions::default(), |_, cx| {
       cx.new(|_| Zoom { image, frame: 0 })
-    })
-    .unwrap();
+    });
+    cx.spawn(async move |_| opening.await.unwrap()).detach();
   });
   done.store(true, Ordering::Relaxed);
 

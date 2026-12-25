@@ -70,6 +70,7 @@ mod tests {
     for page in pages {
       cx.update(|cx| corona_settings::open(Some(page), cx))
         .unwrap();
+      cx.run_until_parked();
       let handle = cx
         .update(|cx| corona_settings::window(cx))
         .expect("settings open");

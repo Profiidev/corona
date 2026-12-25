@@ -11,7 +11,7 @@ use corona_config::{
   launcher::{Quicklink, Snippet},
 };
 use gpui_kit::{App, SharedString, Task, assets::IconName};
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use rust_i18n::t;
 
 use corona_launcher::{
@@ -61,7 +61,7 @@ fn expand(template: &str, args: &Args, url: bool, cx: &App) -> String {
   placeholders::expand(
     template,
     &Env {
-      now: Zoned::now(),
+      now: ZonedDateTime::now(),
       clipboard: &clipboard,
       selection: cx.read_from_primary().and_then(|item| item.text()),
       arguments: values(template, args, &snippet),

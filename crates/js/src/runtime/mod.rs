@@ -8,6 +8,7 @@ use std::{
   path::{Path, PathBuf},
   rc::{Rc, Weak},
   sync::Arc,
+  task::Poll,
 };
 
 use anyhow::{Result, anyhow};
@@ -339,7 +340,17 @@ fn drive(rt: &AsyncRuntime, id: String, cx: &App) -> Task<()> {
     std::future::poll_fn(|task| {
       cx.update(|cx| {
         let _enter = Enter::new(cx, None, None);
-        let polled = drive.as_mut().poll(task);
+        let polled = loop {
+          match drive.as_mut().poll(task) {
+            // a failed job ends `drive`, the rest of the queue still has to run
+            Poll::Ready(Err(e)) => {
+              tracing::warn!("script {id}: job failed: {e}");
+              drive = Box::pin(rt.drive());
+            }
+            Poll::Ready(Ok(())) => break Poll::Ready(()),
+            Poll::Pending => break Poll::Pending,
+          }
+        };
         limits::check_memory(&rt, &id);
         polled
       })

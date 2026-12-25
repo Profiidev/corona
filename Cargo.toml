@@ -89,17 +89,22 @@ corona-zbus-nm-secret-agent-manager = "0.1.0"
 corona-zbus-upower = "0.1.0"
 
 # GPUI ecosystem
-gpui-fps = "0.9.0"
-gpui-kit = "0.9.0"
-gpui_wgpu = { package = "gpui-pre-wgpu", version = "0.3.11" }
-http_client = { package = "gpui-pre-http-client", version = "=0.3.11" }
+gpui-fps = "1.0.0"
+# default features minus x11 (corona is Wayland-only) and web-threads (wasm-only)
+gpui-kit = { version = "1.0.0", default-features = false, features = [
+  "gpui-pre",
+  "component",
+  "assets"
+] }
+gpui_wgpu = { package = "gpui_renderer_wgpu", version = "0.3.0" }
+http_client = { package = "gpui_http_client", version = "=0.3.0" }
 reqwest = { package = "gpui-pre-reqwest", version = "=0.12.15", default-features = false, features = [
   "charset",
   "http2",
   "rustls-tls-native-roots",
   "stream"
 ] }
-reqwest_client = { package = "gpui-pre-reqwest-client", version = "=0.3.11" }
+reqwest_client = { package = "gpui-pre-reqwest-client", version = "=0.3.16" }
 
 # Wayland, display, and input
 gbm = { version = "0.18.0", default-features = false }
@@ -127,8 +132,9 @@ rodio = { version = "0.23.0", default-features = false, features = [
   "playback",
   "vorbis"
 ] }
-sysinfo = "0.40.1"
-trash = "5.3.0"
+sysinfo = "0.40.5"
+trash = "5.4.2"
+# zbus 6 waits on the corona-zbus-* crates, oo7 0.7 needs it too
 zbus = "5.19.0"
 zbus_xml = "5.2.1"
 
@@ -137,9 +143,9 @@ dashmap = "6.2.1"
 flume = "0.12.0"
 futures = "0.3.34"
 futures-channel = "0.3.34"
-futures-lite = "2.6.1"
+futures-lite = "2.7.0"
 smol = "2.0.2"
-tokio = { version = "1.54.1", features = [
+tokio = { version = "1.54.2", features = [
   "rt-multi-thread",
   "net",
   "io-util",
@@ -151,16 +157,17 @@ tokio = { version = "1.54.1", features = [
 
 # Serialization, configuration, and data formats
 config = { version = "0.15.27", default-features = false, features = ["toml"] }
-roxmltree = "0.21.2"
-rusqlite = { version = "0.41.1", features = ["bundled"] }
+roxmltree = "0.21.3"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 schemars = "1.2.3"
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_ignored = "0.1.14"
-serde_json = "1.0.154"
-toml = "1.2.0"
+serde_json = "1.0.157"
+toml = "1.2.3"
 
 # JavaScript, TypeScript, and codegen
-rquickjs = { version = "0.14", features = ["futures", "macro", "loader"] }
+rquickjs = { version = "0.15", features = ["futures", "macro", "loader"] }
+# rc.29 drops function type collection (fn_datatype), which the JS d.ts needs
 specta = { version = "=2.0.0-rc.28", features = [
   "derive",
   "function",
@@ -168,16 +175,15 @@ specta = { version = "=2.0.0-rc.28", features = [
 ] }
 specta-serde = "0.0.15"
 specta-typescript = "0.0.15"
-swc_common = "27"
-swc_ts_fast_strip = "60.0.0"
+swc_common = "28"
+swc_ts_fast_strip = "61.0.0"
 
 # Networking, HTTP, and TLS
 http-body-util = "0.1.5"
-hyper = { version = "1.12", features = ["client", "http1"] }
-hyper-util = { version = "0.1.21", features = ["tokio"] }
-ring = "0.17.14"
-rustls = { version = "0.23.46", default-features = false, features = [
-  "ring",
+hyper = { version = "1.13", features = ["client", "http1"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
+rustls = { version = "0.23.49", default-features = false, features = [
+  "aws_lc_rs",
   "std",
   "tls12"
 ] }
@@ -192,8 +198,8 @@ icu_calendar = "2.4"
 icu_datetime = "2.4"
 icu_decimal = "2.4"
 icu_locale = "2.4"
-jiff = "0.2.39"
-jiff-icu = { version = "0.2.3", default-features = false, features = [
+jiff = "1.1.1"
+jiff-icu = { version = "1.0.1", default-features = false, features = [
   "std",
   "time"
 ] }
@@ -201,9 +207,9 @@ rust-i18n = "4.2.4"
 rust-i18n-support = { version = "4.2.4", features = ["codegen"] }
 
 # CLI, logging, and diagnostics
-anyhow = "1.0.104"
-clap = { version = "4.6.7", features = ["derive"] }
-clap_complete = { version = "4.6.11", features = ["unstable-dynamic"] }
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+clap_complete = { version = "4.6.12", features = ["unstable-dynamic"] }
 tracing = "0.1.44"
 tracing-subscriber = "0.3.23"
 
@@ -213,10 +219,10 @@ bitflags = "2.13.2"
 cap-std = "4.0.3"
 dirs = "7.0.0"
 glob = "0.3.4"
-ignore = "0.4.34"
+ignore = "0.4.35"
 include_dir = "0.7.4"
 libc = "0.2"
-notify = "8.2.1"
+notify = "9.0.0"
 rustix = "1.1.6"
 tempfile = "3.27.0"
 insta = "1.49.0"
@@ -224,6 +230,7 @@ insta = "1.49.0"
 # Media, text, encoding, crypto, and utilities
 base64 = "0.23"
 chardetng = "1.0.0"
+encoding_rs = "0.8.44"
 emojis = "0.9.1"
 fend-core = "1.5.9"
 flate2 = "1.1"
@@ -232,13 +239,13 @@ hex = "0.4.3"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 md-5 = "0.11"
 nucleo-matcher = "0.3.1"
-qrcode = { version = "0.14.1", default-features = false }
-regex = "1.13.1"
+qrcode = { version = "0.15.0", default-features = false, features = ["std"] }
+regex = "1.13.2"
 sha1 = "0.11"
 sha2 = "0.11"
 unicode_names2 = "4.0.0"
-uuid = { version = "1.29.0", features = ["v5"] }
-zstd = "0.14.3"
+uuid = { version = "1.29.3", features = ["v5"] }
+zstd = "0.14.5"
 
 [package]
 name = "corona"
@@ -260,9 +267,10 @@ gpui-kit.workspace = true
 tracing-subscriber.workspace = true
 
 [patch.crates-io]
-gpui-pre = { path = "vendor/gpui-pre" }
-gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
-gpui-pre-wgpu = { path = "vendor/gpui-pre-wgpu" }
+gpui = { path = "vendor/gpui" }
+gpui_platform_linux = { path = "vendor/gpui_platform_linux" }
+gpui_renderer_wgpu = { path = "vendor/gpui_renderer_wgpu" }
+gpui-pre-reqwest-client = { path = "vendor/gpui-pre-reqwest-client" }
 
 [profile.release]
 codegen-units = 1

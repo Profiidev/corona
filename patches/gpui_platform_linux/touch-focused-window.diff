@@ -8,9 +8,9 @@ lingers, and the second tap's Up clicks instead.
 Track the touched window in `touch_focused_window`, hover it for the Up and
 leave it hovered afterwards only if the pointer is over it.
 
---- a/crates/gpui_linux/src/linux/wayland/client.rs
-+++ b/crates/gpui_linux/src/linux/wayland/client.rs
-@@ -420,6 +420,8 @@
+--- a/crates/gpui_platform_linux/src/linux/wayland/client.rs
++++ b/crates/gpui_platform_linux/src/linux/wayland/client.rs
+@@ -434,6 +434,8 @@
      enter_token: Option<()>,
      button_pressed: Option<MouseButton>,
      mouse_focused_window: Option<WaylandWindowStatePtr>,
@@ -19,7 +19,7 @@ leave it hovered afterwards only if the pointer is over it.
      keyboard_focused_window: Option<WaylandWindowStatePtr>,
      // Touch tracking
      active_touch_id: Option<i32>,
-@@ -1156,6 +1158,7 @@
+@@ -1172,6 +1174,7 @@
              horizontal_modifier: -1.0,
              button_pressed: None,
              mouse_focused_window: None,
@@ -27,7 +27,7 @@ leave it hovered afterwards only if the pointer is over it.
              keyboard_focused_window: None,
              // Touch tracking
              active_touch_id: None,
-@@ -3328,6 +3331,14 @@
+@@ -3378,6 +3381,14 @@
      }
  }
  
@@ -42,7 +42,7 @@ leave it hovered afterwards only if the pointer is over it.
  impl Dispatch<wl_touch::WlTouch, ()> for WaylandClientStatePtr {
      fn event(
          this: &mut Self,
-@@ -3358,6 +3369,10 @@
+@@ -3408,6 +3419,10 @@
                      state.touch_location = Some(position);
  
                      if let Some(window) = get_window(&mut state, &surface.id()) {
@@ -53,7 +53,7 @@ leave it hovered afterwards only if the pointer is over it.
                          state.mouse_location = Some(position);
                          state.button_pressed = Some(MouseButton::Left);
  
-@@ -3369,6 +3384,9 @@
+@@ -3419,6 +3434,9 @@
                              first_mouse: false,
                          });
                          drop(state);
@@ -63,7 +63,7 @@ leave it hovered afterwards only if the pointer is over it.
                          window.handle_input(input);
                      }
                  } else if state.second_touch_id.is_none() && !state.is_scrolling {
-@@ -3396,7 +3414,7 @@
+@@ -3446,7 +3464,7 @@
                          state.pinch_zoom_threshold = 0.0;
  
                          // Cancel any active mouse button press when starting scroll
@@ -72,7 +72,7 @@ leave it hovered afterwards only if the pointer is over it.
                              let input = PlatformInput::MouseUp(MouseUpEvent {
                                  button: MouseButton::Left,
                                  position: center,
-@@ -3465,7 +3483,7 @@
+@@ -3515,7 +3533,7 @@
  
                                  // Trigger zoom when threshold is reached
                                  if state.pinch_zoom_threshold.abs() >= PINCH_ZOOM_STEP_THRESHOLD {
@@ -81,7 +81,7 @@ leave it hovered afterwards only if the pointer is over it.
                                          let zoom_in = state.pinch_zoom_threshold > 0.0;
  
                                          // Send zoom as keyboard shortcut: ctrl+= (zoom in) or ctrl+- (zoom out)
-@@ -3513,7 +3531,7 @@
+@@ -3563,7 +3581,7 @@
                                      if scroll_delta.x.as_f32().abs() > TOUCH_SCROLL_SENSITIVITY
                                          || scroll_delta.y.as_f32().abs() > TOUCH_SCROLL_SENSITIVITY
                                      {
@@ -90,7 +90,7 @@ leave it hovered afterwards only if the pointer is over it.
                                              let input =
                                                  PlatformInput::Scroll(ScrollEvent {
                                                      position: current_center,
-@@ -3536,10 +3554,11 @@
+@@ -3587,10 +3605,11 @@
                      // Single touch mouse mode
                      state.mouse_location = Some(position);
  
@@ -104,7 +104,7 @@ leave it hovered afterwards only if the pointer is over it.
                              modifiers: state.modifiers,
                          });
                          drop(state);
-@@ -3562,7 +3581,7 @@
+@@ -3613,7 +3632,7 @@
                          state.pinch_zoom_threshold = 0.0;
  
                          // Send scroll end event
@@ -113,7 +113,7 @@ leave it hovered afterwards only if the pointer is over it.
                              let position = state.touch_location.unwrap_or_default();
                              let input = PlatformInput::Scroll(ScrollEvent {
                                  position,
-@@ -3580,7 +3599,7 @@
+@@ -3632,7 +3651,7 @@
                          state.active_touch_id = None;
                          state.button_pressed = None;
  
@@ -122,7 +122,7 @@ leave it hovered afterwards only if the pointer is over it.
                              let input = PlatformInput::MouseUp(MouseUpEvent {
                                  button: MouseButton::Left,
                                  position: state.touch_location.unwrap_or_default(),
-@@ -3588,8 +3607,12 @@
+@@ -3640,8 +3659,12 @@
                                  click_count: 1,
                              });
                              state.touch_location = None;
@@ -135,7 +135,7 @@ leave it hovered afterwards only if the pointer is over it.
                          }
                      }
                  } else if state.second_touch_id == Some(id) {
-@@ -3604,7 +3627,7 @@
+@@ -3656,7 +3679,7 @@
                      state.pinch_zoom_threshold = 0.0;
  
                      // Send scroll end event and switch back to single touch
@@ -144,7 +144,7 @@ leave it hovered afterwards only if the pointer is over it.
                          let position = state.touch_location.unwrap_or_default();
                          let input = PlatformInput::Scroll(ScrollEvent {
                              position,
-@@ -3634,7 +3657,8 @@
+@@ -3687,7 +3710,8 @@
                  state.last_pinch_distance = None;
                  state.pinch_zoom_threshold = 0.0;
  
@@ -154,7 +154,7 @@ leave it hovered afterwards only if the pointer is over it.
                      if was_scrolling {
                          // Send scroll end event if we were scrolling
                          let input = PlatformInput::Scroll(ScrollEvent {
-@@ -3654,6 +3678,7 @@
+@@ -3708,6 +3732,7 @@
                          });
                          drop(state);
                          window.handle_input(input);

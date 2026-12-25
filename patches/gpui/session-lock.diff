@@ -1,7 +1,7 @@
 diff --git a/crates/gpui/src/app.rs b/crates/gpui/src/app.rs
 --- a/crates/gpui/src/app.rs
 +++ b/crates/gpui/src/app.rs
-@@ -1340,6 +1340,23 @@
+@@ -1868,6 +1868,23 @@
          self.platform.screen_capture_sources()
      }
  
@@ -25,7 +25,6 @@ diff --git a/crates/gpui/src/app.rs b/crates/gpui/src/app.rs
      /// Returns the display with the given ID, if one exists.
      pub fn find_display(&self, id: DisplayId) -> Option<Rc<dyn PlatformDisplay>> {
          self.displays()
-diff --git a/crates/gpui/src/platform/session_lock.rs b/crates/gpui/src/platform/session_lock.rs
 --- a/crates/gpui/src/platform/session_lock.rs
 +++ b/crates/gpui/src/platform/session_lock.rs
 @@ -0,0 +1,13 @@
@@ -42,10 +41,9 @@ diff --git a/crates/gpui/src/platform/session_lock.rs b/crates/gpui/src/platform
 +#[derive(Debug, Error)]
 +#[error("The compositor refused the session lock")]
 +pub struct SessionLockRefusedError;
-diff --git a/crates/gpui/src/platform.rs b/crates/gpui/src/platform.rs
 --- a/crates/gpui/src/platform.rs
 +++ b/crates/gpui/src/platform.rs
-@@ -6,6 +6,10 @@
+@@ -7,6 +7,10 @@
  #[expect(missing_docs)]
  pub mod layer_shell;
  
@@ -56,7 +54,7 @@ diff --git a/crates/gpui/src/platform.rs b/crates/gpui/src/platform.rs
  /// Types for configuring parent-anchored popup windows such as menus, dropdowns and tooltips.
  pub mod popup;
  
-@@ -165,6 +169,34 @@
+@@ -453,6 +457,34 @@
          options: WindowParams,
      ) -> anyhow::Result<Box<dyn PlatformWindow>>;
  
@@ -91,7 +89,7 @@ diff --git a/crates/gpui/src/platform.rs b/crates/gpui/src/platform.rs
      /// Returns the appearance of the application's windows.
      fn window_appearance(&self) -> WindowAppearance;
  
-@@ -2184,6 +2216,16 @@
+@@ -3090,6 +3122,16 @@
      #[cfg(all(target_os = "linux", feature = "wayland"))]
      LayerShell(layer_shell::LayerShellOptions),
  

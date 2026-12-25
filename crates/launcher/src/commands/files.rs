@@ -208,7 +208,7 @@ fn is_image(path: &Path) -> bool {
 fn modified(time: SystemTime) -> String {
   jiff::Timestamp::try_from(time)
     .map(|ts| {
-      ts.to_zoned(jiff::tz::TimeZone::system())
+      ts.to_zoned_datetime(jiff::tz::TimeZone::system())
         .strftime("%Y-%m-%d %H:%M")
         .to_string()
     })

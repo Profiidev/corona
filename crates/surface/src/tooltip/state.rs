@@ -3,8 +3,9 @@ use std::collections::HashMap;
 use anyhow::{Context, Result};
 use corona_config::placement::Placement;
 use gpui_kit::{
-  AnyView, AnyWindowHandle, App, AppContext, Bounds, Global, Pixels, Size, WeakEntity, Window, px,
+  AnyView, AnyWindowHandle, App, AppContext, Bounds, Entity, Global, Pixels, Size, Window, px,
 };
+use tracing::error;
 
 use crate::{
   bar::BarState,
@@ -22,8 +23,9 @@ struct Entry {
   parent: AnyWindowHandle,
   anchor: Bounds<Pixels>,
   size: Size<Pixels>,
-  handle: AnyWindowHandle,
-  view: WeakEntity<BaseTooltip>,
+  /// `None` while the window opens
+  handle: Option<AnyWindowHandle>,
+  view: Entity<BaseTooltip>,
 }
 
 pub struct TooltipState {
@@ -51,17 +53,20 @@ impl TooltipState {
     let size = Size::new(size.width + px(BORDER * 2.), size.height + px(BORDER * 2.));
     let tooltip = cx.new(|_| tooltip).into();
 
-    if let Some(entry) = cx.global::<TooltipState>().tooltips.get(T::NAME)
-      && let Some(view) = entry.view.upgrade()
-    {
-      if entry.parent == parent && entry.anchor == anchor {
-        let resize = entry.size != size;
-        let handle = entry.handle;
-
+    let shown = cx.global::<TooltipState>().tooltips.get(T::NAME).map(|e| {
+      let same_place = e.parent == parent && e.anchor == anchor;
+      (same_place, e.size, e.handle, e.view.clone())
+    });
+    if let Some((same_place, old_size, handle, view)) = shown {
+      // a window the compositor closed is opened again
+      let alive = handle.is_none_or(|h| h.update(cx, |_, _, _| ()).is_ok());
+      if same_place && alive {
         view.update(cx, |this, cx| this.show(tooltip, cx));
 
-        if resize {
-          let _ = handle.update(cx, |_, window, _| window.resize(size));
+        if old_size != size {
+          if let Some(handle) = handle {
+            let _ = handle.update(cx, |_, window, _| window.resize(size));
+          }
           if let Some(entry) = cx.global_mut::<TooltipState>().tooltips.get_mut(T::NAME) {
             entry.size = size
           }
@@ -85,9 +90,9 @@ impl TooltipState {
       cx.background_executor()
         .timer(std::time::Duration::from_millis(1))
         .await;
-      let _ = entry.handle.update(cx, |_, window, _| {
-        window.remove_window();
-      });
+      if let Some(handle) = entry.handle {
+        let _ = handle.update(cx, |_, window, _| window.remove_window());
+      }
     })
     .detach();
   }
@@ -100,27 +105,54 @@ impl TooltipState {
     placement: Placement,
     cx: &mut App,
   ) -> Result<()> {
-    cx.open_window(
-      popup_options(parent, anchor, placement, size, px(TOOLTIP_GAP), false),
-      |window, cx| {
-        let view = cx.new(|_| BaseTooltip::new(tooltip));
-
-        let state = cx.global_mut::<TooltipState>();
-        state.tooltips.insert(
-          T::NAME,
-          Entry {
-            parent,
-            anchor,
-            size,
-            handle: window.window_handle(),
-            view: view.downgrade(),
-          },
-        );
-
-        root(view, window, cx)
+    let view = cx.new(|_| BaseTooltip::new(tooltip));
+    cx.global_mut::<TooltipState>().tooltips.insert(
+      T::NAME,
+      Entry {
+        parent,
+        anchor,
+        size,
+        handle: None,
+        view: view.clone(),
       },
-    )?;
-
+    );
+    let opening = cx.open_window(
+      popup_options(parent, anchor, placement, size, px(TOOLTIP_GAP), false),
+      {
+        let view = view.clone();
+        move |window, cx| root(view, window, cx)
+      },
+    );
+    cx.spawn(async move |cx| {
+      let opened = opening.await.map(AnyWindowHandle::from);
+      cx.update(|cx| {
+        let tooltips = &mut cx.global_mut::<TooltipState>().tooltips;
+        let entry = tooltips
+          .get_mut(T::NAME)
+          .filter(|e| e.view == view && e.handle.is_none());
+        match (opened, entry) {
+          (Ok(handle), Some(entry)) => {
+            entry.handle = Some(handle);
+            // resized while it opened
+            if entry.size != size {
+              let size = entry.size;
+              let _ = handle.update(cx, |_, window, _| window.resize(size));
+            }
+          }
+          // hidden, or replaced, while it opened
+          (Ok(handle), None) => {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+          }
+          (Err(e), entry) => {
+            error!("Failed to open the {} tooltip: {e:#}", T::NAME);
+            if entry.is_some() {
+              tooltips.remove(T::NAME);
+            }
+          }
+        }
+      });
+    })
+    .detach();
     Ok(())
   }
 }
@@ -196,12 +228,12 @@ mod tests {
     .unwrap()
   }
 
+  /// The tooltip `name`, once its window is open
   fn entry(name: &str, cx: &mut TestAppContext) -> Option<(AnyWindowHandle, Size<Pixels>)> {
+    cx.run_until_parked();
     cx.update(|cx| {
-      cx.global::<TooltipState>()
-        .tooltips
-        .get(name)
-        .map(|e| (e.handle, e.size))
+      let e = cx.global::<TooltipState>().tooltips.get(name)?;
+      Some((e.handle?, e.size))
     })
   }
 
@@ -248,6 +280,7 @@ mod tests {
     let before = windows(cx);
     show(TipA::<40>, parent, anchor(0.), cx).unwrap();
     show(TipB, parent, anchor(0.), cx).unwrap();
+    cx.run_until_parked();
     cx.update(|cx| cx.hide_tooltip::<TipA<40>>());
     assert!(entry("tip_a", cx).is_none());
     assert!(entry("tip_b", cx).is_some());

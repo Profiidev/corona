@@ -1,0 +1,21 @@
+Upstream gpui ships no reqwest client: build zed's against the upstream http_client trait.
+
+--- a/crates/reqwest_client/Cargo.toml
++++ b/crates/reqwest_client/Cargo.toml
+@@ -49,12 +49,12 @@
+ version = "0.3.34"
+ 
+ [dependencies.gpui_util]
+-version = "=0.3.16"
+-package = "gpui-pre-util"
++version = "=0.3.0"
++package = "gpui_util"
+ 
+ [dependencies.http_client]
+-version = "=0.3.16"
+-package = "gpui-pre-http-client"
++version = "=0.3.0"
++package = "gpui_http_client"
+ 
+ [dependencies.log]
+ version = "0.4"

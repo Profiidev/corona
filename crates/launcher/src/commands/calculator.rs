@@ -14,7 +14,7 @@ use std::{
 use anyhow::{Context as _, Result};
 use corona_config::ConfigProvider;
 use gpui_kit::{App, Global, SharedString, assets::IconName};
-use jiff::{Span, Timestamp, Zoned, civil::Time, tz::TimeZone};
+use jiff::{Span, Timestamp, ZonedDateTime, civil::Time, tz::TimeZone};
 use rust_i18n::t;
 use serde::{Deserialize, Serialize};
 
@@ -283,12 +283,12 @@ fn clock(text: &str) -> Option<Time> {
   Time::new(h, m, 0, 0).ok()
 }
 
-fn show(zoned: &Zoned) -> String {
+fn show(zoned: &ZonedDateTime) -> String {
   zoned.strftime("%a %d %b %Y, %H:%M %Z").to_string()
 }
 
 /// Time zones, dates and timestamps, which fend does not do
-pub fn evaluate_time(input: &str, now: &Zoned) -> Option<String> {
+pub fn evaluate_time(input: &str, now: &ZonedDateTime) -> Option<String> {
   let lower = input.trim().to_lowercase();
   // unix timestamps both ways
   if lower == "now to unix" || lower == "now in unix" || lower == "unix" {
@@ -300,7 +300,7 @@ pub fn evaluate_time(input: &str, now: &Zoned) -> Option<String> {
       12 | 13 => Timestamp::from_millisecond(n).ok()?,
       _ => Timestamp::from_second(n).ok()?,
     };
-    return Some(show(&ts.to_zoned(now.time_zone().clone())));
+    return Some(show(&ts.to_zoned_datetime(now.time_zone().clone())));
   }
   // `now in tokyo`, `time in new york`
   for prefix in ["now in ", "time in ", "now at "] {
@@ -349,7 +349,7 @@ pub fn evaluate_time(input: &str, now: &Zoned) -> Option<String> {
 
 /// What the calculator row would show for `input`
 pub fn calculate(input: &str, cx: &App) -> Option<String> {
-  evaluate_time(input, &Zoned::now())
+  evaluate_time(input, &ZonedDateTime::now())
     .or_else(|| evaluate(input, Some(cx.global::<Calculator>().rates.clone())))
 }
 
@@ -466,7 +466,7 @@ impl CommandSource for Evaluator {
     if input.is_empty() {
       return Vec::new();
     }
-    let now = Zoned::now();
+    let now = ZonedDateTime::now();
     if let Some(result) = evaluate_time(&input, &now) {
       return vec![result_command(input, result, None, false)];
     }
@@ -619,7 +619,7 @@ mod tests {
 
   #[test]
   fn times() {
-    let now: Zoned = "2026-10-23T12:00[Europe/Berlin]".parse().unwrap();
+    let now: ZonedDateTime = "2026-10-23T12:00[Europe/Berlin]".parse().unwrap();
     let t = |s| evaluate_time(s, &now);
     assert_eq!(
       t("1735689600").as_deref(),

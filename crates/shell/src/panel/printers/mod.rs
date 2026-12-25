@@ -207,12 +207,12 @@ mod tests {
         ],
       );
     });
-    cx.update(|cx| {
+    let opening = cx.update(|cx| {
       gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
         cx.new(|cx| PrintersPanel::init(window, cx))
       })
-    })
-    .unwrap()
+    });
+    cx.foreground_executor().block_test(opening).unwrap()
   }
 
   #[gpui::test]

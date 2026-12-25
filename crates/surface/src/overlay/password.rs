@@ -1,7 +1,11 @@
 //! What the polkit and drive passphrase dialogs share: a window per queued request and the card
 //! asking for a password
 
-use std::{collections::VecDeque, rc::Rc};
+use std::{
+  cell::{Cell, RefCell},
+  collections::VecDeque,
+  rc::Rc,
+};
 
 use corona_components::components::input::on_enter;
 use gpui_kit::{
@@ -20,6 +24,8 @@ use gpui_kit::{
 };
 use rust_i18n::t;
 
+use crate::per_display::Opening;
+
 const WIDTH: f32 = 360.;
 
 /// Keeps one window open for the front of `requests`, a fresh one for each request, `key` tells
@@ -28,27 +34,54 @@ pub fn follow_queue<T: 'static, K: PartialEq + 'static>(
   requests: Entity<VecDeque<T>>,
   what: &'static str,
   key: impl Fn(&T) -> K + 'static,
-  open: impl Fn(&mut App) -> anyhow::Result<AnyWindowHandle> + 'static,
+  open: impl Fn(&mut App) -> Opening + 'static,
   cx: &mut App,
 ) {
-  let mut shown: Option<(K, AnyWindowHandle)> = None;
+  // the request shown, its dialog `None` while it opens, and which opening it is
+  let shown = Rc::new(RefCell::new(None::<(K, Option<AnyWindowHandle>)>));
+  let opened = Rc::new(Cell::new(0u64));
   cx.observe(&requests, move |requests, cx| {
     let front = requests.read(cx).front().map(&key);
     // A dialog closed by the compositor leaves a dead handle, reopen it.
-    let alive = shown
-      .as_ref()
-      .is_some_and(|(_, handle)| handle.update(cx, |_, _, _| ()).is_ok());
-    if alive && shown.as_ref().map(|(key, _)| key) == front.as_ref() {
+    let alive = shown.borrow().as_ref().is_some_and(|(_, handle)| {
+      handle.is_none_or(|handle| handle.update(cx, |_, _, _| ()).is_ok())
+    });
+    if alive && shown.borrow().as_ref().map(|(key, _)| key) == front.as_ref() {
       return;
     }
-    if let Some((_, handle)) = shown.take() {
+    if let Some((_, Some(handle))) = shown.take() {
       let _ = handle.update(cx, |_, window, _| window.remove_window());
     }
     let Some(front) = front else { return };
-    match open(cx) {
-      Ok(handle) => shown = Some((front, handle)),
-      Err(e) => tracing::error!("Failed to open the {what} dialog: {e:#}"),
-    }
+    let opening = open(cx);
+    *shown.borrow_mut() = Some((front, None));
+    opened.set(opened.get() + 1);
+    let this = opened.get();
+    let (shown, opened) = (shown.clone(), opened.clone());
+    cx.spawn(async move |cx| {
+      let handle = opening.await;
+      cx.update(|cx| {
+        // still the request this opened for
+        let current = opened.get() == this;
+        match handle {
+          Ok(handle) if current => {
+            if let Some((_, slot)) = shown.borrow_mut().as_mut() {
+              *slot = Some(handle);
+            }
+          }
+          Ok(handle) => {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+          }
+          Err(e) => {
+            tracing::error!("Failed to open the {what} dialog: {e:#}");
+            if current {
+              shown.take();
+            }
+          }
+        }
+      });
+    })
+    .detach();
   })
   .detach();
   // Nothing else notifies when the compositor closes the dialog, so the check above would wait

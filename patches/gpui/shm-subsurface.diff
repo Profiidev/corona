@@ -1,6 +1,6 @@
 --- a/crates/gpui/src/scene.rs
 +++ b/crates/gpui/src/scene.rs
-@@ -775,11 +775,14 @@
+@@ -1176,11 +1176,14 @@
      pub corner_radii: Corners<ScaledPixels>,
      #[cfg(target_os = "linux")]
      pub dmabuf: std::sync::Arc<Dmabuf>,
@@ -18,7 +18,7 @@
  pub struct Dmabuf {
 --- a/crates/gpui/src/window.rs
 +++ b/crates/gpui/src/window.rs
-@@ -5444,6 +5444,7 @@
+@@ -6097,6 +6097,7 @@
              content_mask,
              corner_radii: corner_radii.scale(scale_factor),
              dmabuf,

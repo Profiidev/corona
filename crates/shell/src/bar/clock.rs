@@ -9,7 +9,7 @@ use gpui_kit::{
   Context, InteractiveElement, IntoElement, ParentElement, Render, StatefulInteractiveElement,
   Styled, Task, Window, div,
 };
-use jiff::Zoned;
+use jiff::ZonedDateTime;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -63,7 +63,7 @@ impl Widget for Clock {
       loop {
         let wait = match seconds {
           true => 1,
-          false => 60 - u64::from(Zoned::now().second().unsigned_abs()),
+          false => 60 - u64::from(ZonedDateTime::now().second().unsigned_abs()),
         };
         cx.background_executor()
           .timer(Duration::from_secs(wait.max(1)))
@@ -87,7 +87,7 @@ impl Render for Clock {
       .bar_pill(window, cx)
       .cursor_pointer()
       .text_sm()
-      .child(format_time(&self.format, &Zoned::now()))
+      .child(format_time(&self.format, &ZonedDateTime::now()))
       .on_click(cx.listener(|_, _, window, cx| {
         let _ = cx
           .toggle_panel::<Standalone<CalendarPanel>>(window)

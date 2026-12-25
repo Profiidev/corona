@@ -28,13 +28,12 @@ fn open(cx: &mut TestAppContext, drives: Vec<Drive>, blocks: Vec<Block>, jobs: V
     cx.set_global(corona_config::Config::default());
     Udisks::fake(cx, &conn, drives, blocks, jobs);
   });
-  let (window, panel) = cx
-    .update(|cx| {
-      gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
-        cx.new(|cx| DisksPanel::init(window, cx))
-      })
+  let opening = cx.update(|cx| {
+    gpui_kit::open_window(WindowOptions::default(), cx, |window, cx| {
+      cx.new(|cx| DisksPanel::init(window, cx))
     })
-    .unwrap();
+  });
+  let (window, panel) = cx.foreground_executor().block_test(opening).unwrap();
   Open {
     _bus: bus,
     window,

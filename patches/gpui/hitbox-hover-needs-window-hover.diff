@@ -8,9 +8,22 @@ the exit cleared it, so `on_hover` listeners and hover styles latch on forever.
 report it, so gate the hit test on it. The test window, which never reported
 being hovered, now always is, so simulated clicks still reach their hitboxes.
 
+--- a/crates/gpui/src/platform/test/window.rs
++++ b/crates/gpui/src/platform/test/window.rs
+@@ -527,7 +527,9 @@
+     }
+ 
+     fn is_hovered(&self) -> bool {
+-        false
++        // Simulated input never leaves the window, and hitboxes are only hovered in a
++        // hovered window.
++        true
+     }
+ 
+     fn background_appearance(&self) -> WindowBackgroundAppearance {
 --- a/crates/gpui/src/window.rs
 +++ b/crates/gpui/src/window.rs
-@@ -774,6 +774,13 @@
+@@ -805,6 +805,13 @@
          if window.last_input_was_keyboard() {
              return false;
          }
@@ -24,7 +37,7 @@ being hovered, now always is, so simulated clicks still reach their hitboxes.
          self.hit_test(window)
      }
  
-@@ -789,6 +796,13 @@
+@@ -817,6 +824,13 @@
          if window.captured_hitbox == Some(self) {
              return true;
          }
@@ -38,16 +51,3 @@ being hovered, now always is, so simulated clicks still reach their hitboxes.
          self.hit_test(window)
      }
  
---- a/crates/gpui/src/platform/test/window.rs
-+++ b/crates/gpui/src/platform/test/window.rs
-@@ -413,7 +413,9 @@
-     }
- 
-     fn is_hovered(&self) -> bool {
--        false
-+        // Simulated input never leaves the window, and hitboxes are only hovered in a
-+        // hovered window.
-+        true
-     }
- 
-     fn background_appearance(&self) -> WindowBackgroundAppearance {

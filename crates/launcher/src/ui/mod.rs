@@ -5,6 +5,8 @@ mod overlays;
 mod rows;
 pub mod style;
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use anyhow::Result;
 use corona_config::ConfigProvider;
 use corona_surface::overlay::open_on_focused;
@@ -92,21 +94,25 @@ pub enum Open {
 }
 
 pub struct LauncherState {
-  handle: AnyWindowHandle,
+  /// `None` while the window opens
+  handle: Option<AnyWindowHandle>,
   view: WeakEntity<Launcher>,
+  /// Which opening it is: a window that opens for one no longer here is closed
+  opening: u64,
 }
 
 impl Global for LauncherState {}
 
+/// Open, or opening
 pub fn is_open(cx: &App) -> bool {
   cx.try_global::<LauncherState>()
-    .is_some_and(|s| s.view.upgrade().is_some())
+    .is_some_and(|s| s.handle.is_none() || s.view.upgrade().is_some())
 }
 
 /// The command the open launcher was opened into
 fn open_command(cx: &mut App) -> Option<String> {
   let state = cx.try_global::<LauncherState>()?;
-  let (handle, view) = (state.handle, state.view.upgrade()?);
+  let (handle, view) = (state.handle?, state.view.upgrade()?);
   handle
     .update(cx, |_, _, cx| {
       view.read(cx).active_command().map(str::to_string)
@@ -142,16 +148,23 @@ pub fn close(cx: &mut App) {
   if !cx.has_global::<LauncherState>() {
     return;
   }
-  let state = cx.remove_global::<LauncherState>();
-  let _ = state
-    .handle
-    .update(cx, |_, window, _| window.remove_window());
+  // one still opening closes once open
+  if let Some(handle) = cx.remove_global::<LauncherState>().handle {
+    let _ = handle.update(cx, |_, window, _| window.remove_window());
+  }
 }
 
 pub fn open(open: Open, cx: &mut App) -> Result<()> {
+  // the first ask wins while it opens
+  if cx
+    .try_global::<LauncherState>()
+    .is_some_and(|s| s.handle.is_none())
+  {
+    return Ok(());
+  }
   if let Some((handle, view)) = cx
     .try_global::<LauncherState>()
-    .and_then(|s| Some((s.handle, s.view.upgrade()?)))
+    .and_then(|s| Some((s.handle?, s.view.upgrade()?)))
   {
     // already on that command and nothing new to tell it: a reset would only blank the card
     let same = keeps_page(&open, view.read(cx).active_command());
@@ -165,19 +178,47 @@ pub fn open(open: Open, cx: &mut App) -> Result<()> {
 
   // a full screen surface with the card centred: the keyboard stays with it wherever the
   // pointer is, and a click beside the card is what closes it
-  let mut view = WeakEntity::new_invalid();
-  let handle = open_on_focused(
+  static OPENINGS: AtomicU64 = AtomicU64::new(0);
+  let opening = OPENINGS.fetch_add(1, Ordering::Relaxed);
+  let wanted = move |cx: &App| {
+    cx.try_global::<LauncherState>()
+      .is_some_and(|s| s.opening == opening && s.handle.is_none())
+  };
+  cx.set_global(LauncherState {
+    handle: None,
+    view: WeakEntity::new_invalid(),
+    opening,
+  });
+  let opened = open_on_focused(
     NAMESPACE,
     |_| {},
     cx,
-    |window, cx| {
+    move |window, cx| {
       let launcher = cx.new(|cx| Launcher::new(open, window, cx));
-      view = launcher.downgrade();
+      if wanted(cx) {
+        cx.global_mut::<LauncherState>().view = launcher.downgrade();
+      }
       launcher.update(cx, |launcher, cx| launcher.focus(window, cx));
       launcher
     },
-  )?;
-  cx.set_global(LauncherState { handle, view });
+  );
+  cx.spawn(async move |cx| {
+    let opened = opened.await;
+    cx.update(|cx| match opened {
+      Ok(handle) if wanted(cx) => cx.global_mut::<LauncherState>().handle = Some(handle),
+      // closed while it opened
+      Ok(handle) => {
+        let _ = handle.update(cx, |_, window, _| window.remove_window());
+      }
+      Err(e) => {
+        tracing::error!("Failed to open the launcher: {e:#}");
+        if wanted(cx) {
+          cx.remove_global::<LauncherState>();
+        }
+      }
+    });
+  })
+  .detach();
   Ok(())
 }
 

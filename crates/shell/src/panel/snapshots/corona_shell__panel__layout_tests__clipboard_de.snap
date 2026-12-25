@@ -2,22 +2,23 @@
 source: crates/shell/src/panel/layout_tests.rs
 expression: layout.snapshot
 ---
-  16 +32  box
-  56 +24  box
+  19 +25  box x3
+  20 +24  box x2
+  57 +23  box x3
   58 +21  box x2
-  88 +24  box x5
-  90 +21  box x8
- 120 +50  box
+  89 +22  box x15
+  90 +20  box x8
+ 121 +49  box x3
  122 +47  box x2
- 178 +50  box
+ 179 +49  box x3
  180 +47  box x2
- 236 +50  box
+ 237 +49  box x3
  238 +47  box x2
- 294 +50  box
+ 295 +49  box x3
  296 +47  box x2
- 352 +50  box
+ 353 +49  box x3
  354 +47  box x2
- 410 +50  box
+ 411 +49  box x3
  412 +47  box x2
- 468 +24  box
- 470 +23  box x2
+ 469 +23  box x3
+ 470 +22  box x2

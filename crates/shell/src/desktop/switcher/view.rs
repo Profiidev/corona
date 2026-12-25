@@ -590,23 +590,24 @@ mod tests {
       mode,
       ..Default::default()
     };
-    let (handle, view) = cx.update(|cx| {
+    let (opening, view) = cx.update(|cx| {
       bind_keys(cx);
-      let mut view = None;
-      let handle: WindowHandle<Root> = cx
-        .open_window(WindowOptions::default(), |window, cx| {
-          let switcher = cx.new(|cx| Switcher::new(options, None, cx));
-          window.focus(&switcher.read(cx).focus.clone(), cx);
-          view = Some(switcher.clone());
-          cx.new(|cx| Root::new(switcher, window, cx))
-        })
-        .unwrap();
-      let view = view.unwrap();
-      cx.set_global(SwitcherState {
-        overlays: vec![handle.into()],
-        view: view.downgrade(),
+      let view = cx.new(|cx| Switcher::new(options, None, cx));
+      let switcher = view.clone();
+      let opening = cx.open_window(WindowOptions::default(), move |window, cx| {
+        window.focus(&switcher.read(cx).focus.clone(), cx);
+        cx.new(|cx| Root::new(switcher, window, cx))
       });
-      (handle.into(), view)
+      (opening, view)
+    });
+    let handle: WindowHandle<Root> = cx.foreground_executor().block_test(opening).unwrap();
+    let handle = handle.into();
+    cx.update(|cx| {
+      cx.set_global(SwitcherState {
+        overlays: vec![handle],
+        view: view.downgrade(),
+        opening: None,
+      })
     });
     draw(handle, cx);
     (fake, handle, view)

@@ -1,6 +1,6 @@
---- a/crates/gpui_linux/src/linux/wayland/client.rs
-+++ b/crates/gpui_linux/src/linux/wayland/client.rs
-@@ -2452,8 +2452,14 @@
+--- a/crates/gpui_platform_linux/src/linux/wayland/client.rs
++++ b/crates/gpui_platform_linux/src/linux/wayland/client.rs
+@@ -2467,8 +2467,14 @@
          let mut state = client.borrow_mut();
          match event {
              zwp_text_input_v3::Event::Enter { .. } => {
@@ -16,9 +16,9 @@
              }
              zwp_text_input_v3::Event::Leave { .. } => {
                  drop(state);
---- a/crates/gpui_linux/src/linux/wayland/window.rs
-+++ b/crates/gpui_linux/src/linux/wayland/window.rs
-@@ -1124,7 +1124,7 @@
+--- a/crates/gpui_platform_linux/src/linux/wayland/window.rs
++++ b/crates/gpui_platform_linux/src/linux/wayland/window.rs
+@@ -1152,7 +1152,7 @@
          self.schedule_frame();
      }
  

@@ -293,9 +293,13 @@ impl Osk {
     // not while the caller holds this global: the new view reads it
     let visible = self.visible.clone();
     cx.defer(move |cx| {
-      if ui::open(cx).log_err().is_ok() {
-        visible.write_changed(cx, true);
-      }
+      let shown = ui::open(cx);
+      cx.spawn(async move |cx| {
+        if shown.await {
+          cx.update(|cx| visible.write_changed(cx, true));
+        }
+      })
+      .detach();
     });
   }
 
