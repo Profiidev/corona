@@ -135,7 +135,7 @@ rodio = { version = "0.23.0", default-features = false, features = [
 sysinfo = "0.40.5"
 trash = "5.4.2"
 # zbus 6 waits on the corona-zbus-* crates, oo7 0.7 needs it too
-zbus = "5.19.0"
+zbus = "6.0.0"
 zbus_xml = "5.2.1"
 
 # Async, concurrency, and channels
