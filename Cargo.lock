@@ -1738,7 +1738,7 @@ dependencies = [
  "smol",
  "tempfile",
  "tracing",
- "zbus 5.19.0",
+ "zbus 6.8.0",
 ]
 
 [[package]]
@@ -1754,7 +1754,7 @@ dependencies = [
  "serde",
  "serde_json",
  "uuid",
- "zbus 5.19.0",
+ "zbus 6.8.0",
 ]
 
 [[package]]
@@ -1775,7 +1775,7 @@ dependencies = [
  "wayland-client",
  "wayland-protocols-wlr",
  "wayland-server",
- "zbus 5.19.0",
+ "zbus 6.8.0",
 ]
 
 [[package]]
@@ -1948,7 +1948,7 @@ dependencies = [
  "tracing-subscriber",
  "wayland-client",
  "wayland-protocols",
- "zbus 5.19.0",
+ "zbus 6.8.0",
 ]
 
 [[package]]
@@ -1971,7 +1971,7 @@ dependencies = [
  "wayland-client",
  "wayland-protocols",
  "wayland-server",
- "zbus 5.19.0",
+ "zbus 6.8.0",
 ]
 
 [[package]]
@@ -2084,7 +2084,7 @@ dependencies = [
  "serde",
  "tempfile",
  "tracing",
- "zbus 5.19.0",
+ "zbus 6.8.0",
 ]
 
 [[package]]
@@ -2098,7 +2098,7 @@ dependencies = [
  "futures-lite",
  "gpui-kit",
  "serde_json",
- "zbus 5.19.0",
+ "zbus 6.8.0",
 ]
 
 [[package]]
@@ -2122,7 +2122,7 @@ dependencies = [
  "specta",
  "tracing",
  "uuid",
- "zbus 5.19.0",
+ "zbus 6.8.0",
 ]
 
 [[package]]
@@ -2142,7 +2142,7 @@ dependencies = [
  "smol",
  "tempfile",
  "tracing",
- "zbus 5.19.0",
+ "zbus 6.8.0",
 ]
 
 [[package]]
@@ -2199,7 +2199,7 @@ dependencies = [
  "gpui-kit",
  "serde",
  "serde_json",
- "zbus 5.19.0",
+ "zbus 6.8.0",
 ]
 
 [[package]]
@@ -2222,7 +2222,7 @@ dependencies = [
  "tempfile",
  "tracing",
  "uuid",
- "zbus 5.19.0",
+ "zbus 6.8.0",
 ]
 
 [[package]]
@@ -2291,7 +2291,7 @@ dependencies = [
  "tracing",
  "url",
  "uuid",
- "zbus 5.19.0",
+ "zbus 6.8.0",
  "zbus_xml",
 ]
 
@@ -2366,7 +2366,7 @@ dependencies = [
  "tempfile",
  "tracing",
  "uuid",
- "zbus 5.19.0",
+ "zbus 6.8.0",
  "zstd",
 ]
 
@@ -2430,7 +2430,7 @@ dependencies = [
  "tempfile",
  "tracing",
  "uuid",
- "zbus 5.19.0",
+ "zbus 6.8.0",
 ]
 
 [[package]]
@@ -2445,7 +2445,7 @@ dependencies = [
  "tempfile",
  "tracing",
  "uuid",
- "zbus 5.19.0",
+ "zbus 6.8.0",
 ]
 
 [[package]]
@@ -2461,7 +2461,7 @@ dependencies = [
  "tempfile",
  "tracing",
  "uuid",
- "zbus 5.19.0",
+ "zbus 6.8.0",
 ]
 
 [[package]]
