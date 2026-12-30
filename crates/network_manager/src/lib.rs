@@ -1,4 +1,4 @@
-pub use agent::{Secret, SecretKind, SecretRequest};
+pub use agent::{Secret, SecretField, SecretKind, SecretRequest};
 
 use std::{
   sync::{
@@ -28,6 +28,7 @@ pub use cosmic_dbus_networkmanager::interface::enums::{
 mod actions;
 mod agent;
 mod forwarding;
+mod keyring;
 mod listener;
 #[cfg(test)]
 mod mock;
@@ -35,6 +36,7 @@ pub mod nl80211;
 pub mod root;
 mod snapshot;
 mod state;
+mod vpn;
 
 const SCAN_TIMEOUT: Duration = Duration::from_secs(15);
 const PORTAL_FALLBACK_URL: &str = "http://nmcheck.gnome.org/check_network_status.txt";
@@ -1828,6 +1830,7 @@ mod tests {
         Some(Secret {
           password: "hunter22".into(),
           identity: None,
+          ..Default::default()
         }),
       );
     });
@@ -1855,6 +1858,7 @@ mod tests {
         Some(Secret {
           password: "x".into(),
           identity: None,
+          ..Default::default()
         }),
       );
     });

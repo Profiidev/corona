@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use corona_js::{
   Cx, Glob, Json, ModuleBuilder, Opt, PluginRef, ScriptModule, Throws, host_module, json,
 };
@@ -140,6 +142,20 @@ enum SecretKind {
   Psk,
   /// An 802.1X login, like eduroam; asks for a username too when `identity` is null.
   Enterprise,
+  /// A VPN login; asks for `fields`, the password is ignored.
+  Vpn,
+}
+
+#[derive(Serialize, Type)]
+struct SecretField {
+  /// What `answerSecret`'s `fields` answers it by.
+  key: String,
+  /// Translated by the VPN plugin.
+  label: String,
+  /// A password, to mask.
+  secret: bool,
+  /// The stored value, to prefill.
+  value: String,
 }
 
 #[derive(Serialize, Type)]
@@ -149,6 +165,8 @@ struct SecretRequest {
   kind: SecretKind,
   /// The username stored in the 802.1X profile.
   identity: Option<String>,
+  /// What a VPN asks for, empty for the other kinds.
+  fields: Vec<SecretField>,
   /// The previous secret was rejected.
   retry: bool,
 }
@@ -315,11 +333,20 @@ fn open_portal(cx: Cx) {
 }
 
 /// Answers the pending secret request, or cancels it with a null password. `identity` is
-/// the 802.1X username, null keeps the profile's.
+/// the 802.1X username, null keeps the profile's. `fields` answers a VPN's `fields` by key.
 #[specta]
-fn answer_secret(mut cx: Cx, password: Option<String>, identity: Opt<String>) {
+fn answer_secret(
+  mut cx: Cx,
+  password: Option<String>,
+  identity: Opt<String>,
+  fields: Opt<HashMap<String, String>>,
+) {
   let identity = identity.0;
-  let secret = password.map(|password| nm::Secret { password, identity });
+  let secret = password.map(|password| nm::Secret {
+    password,
+    identity,
+    fields: fields.0.unwrap_or_default(),
+  });
   cx.network_manager().clone().answer_secret(&mut cx, secret)
 }
 
@@ -494,8 +521,19 @@ impl ScriptModule for NetworkModule {
           kind: match request.kind {
             nm::SecretKind::Psk => SecretKind::Psk,
             nm::SecretKind::Enterprise => SecretKind::Enterprise,
+            nm::SecretKind::Vpn => SecretKind::Vpn,
           },
           identity: request.identity.clone(),
+          fields: request
+            .fields
+            .iter()
+            .map(|field| SecretField {
+              key: field.key.clone(),
+              label: field.label.clone(),
+              secret: field.secret,
+              value: field.value.clone(),
+            })
+            .collect(),
           retry: request.retry,
         })
       }),

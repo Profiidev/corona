@@ -60,7 +60,18 @@ fn secret_form(cx: &App) -> Option<View> {
   if request.kind == SecretKind::Enterprise && request.identity.is_none() {
     fields.push(Field::new("identity", t!("app.network.username"), FieldKind::Text).required());
   }
-  fields.push(Field::new("password", t!("app.network.password"), FieldKind::Password).required());
+  let vpn = request.kind == SecretKind::Vpn;
+  if vpn {
+    fields.extend(request.fields.iter().map(|field| {
+      let kind = match field.secret {
+        true => FieldKind::Password,
+        false => FieldKind::Text,
+      };
+      Field::new(field.key.clone(), field.label.clone(), kind).value(field.value.clone())
+    }));
+  } else {
+    fields.push(Field::new("password", t!("app.network.password"), FieldKind::Password).required());
+  }
   let message = match request.retry {
     true => t!(
       "app.launcher.network.wrong_password",
@@ -75,10 +86,20 @@ fn secret_form(cx: &App) -> Option<View> {
     title: t!("app.launcher.network.password").into(),
     fields,
     submit_label: t!("app.launcher.network.connect").into(),
-    submit: Rc::new(|values, _, cx| {
-      let secret = Secret {
-        password: values.get("password").cloned().unwrap_or_default(),
-        identity: values.get("identity").cloned(),
+    submit: Rc::new(move |values, _, cx| {
+      let secret = match vpn {
+        true => Secret {
+          fields: values
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.clone()))
+            .collect(),
+          ..Default::default()
+        },
+        false => Secret {
+          password: values.get("password").cloned().unwrap_or_default(),
+          identity: values.get("identity").cloned(),
+          ..Default::default()
+        },
       };
       cx.network_manager().clone().answer_secret(cx, Some(secret));
       Task::ready(Ok(Outcome::Close(Some(Hud::new(t!(
