@@ -1,14 +1,19 @@
-use std::collections::HashMap;
+use std::{collections::HashMap, sync::Mutex};
 
 use anyhow::Result;
 use corona_utils::{dbus::owner_changed, error::ErrorLogExt};
 use cosmic_dbus_networkmanager::{interface::NetworkManagerProxy, settings::connection::Settings};
-use futures_lite::StreamExt;
+use futures_lite::{StreamExt, future};
 use nm_secret_agent_manager::AgentManagerProxy;
 use zbus::{
   Connection, MessageStream,
   proxy::Defaults,
   zvariant::{OwnedObjectPath, OwnedValue, Str},
+};
+
+use crate::{
+  keyring::{self, VPN_SETTING, owned_dict, vpn_dict},
+  vpn::{self, Reply},
 };
 
 const AGENT_PATH: &str = "/org/freedesktop/NetworkManager/SecretAgent";
@@ -22,6 +27,8 @@ pub(crate) const PASSWORD_KEY: &str = "password";
 pub(crate) const PRIVATE_KEY_PASSWORD_KEY: &str = "private-key-password";
 const FLAG_ALLOW_INTERACTION: u32 = 0x1;
 const FLAG_REQUEST_NEW: u32 = 0x2;
+/// NM passes VPN hints on, auth dialogs get them as `-t`
+const CAPABILITY_VPN_HINTS: u32 = 0x1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SecretKind {
@@ -29,21 +36,40 @@ pub enum SecretKind {
   Psk,
   /// 802.1X, like eduroam: a login password, with a username when the profile has none
   Enterprise,
+  /// a VPN plugin's login, the fields come from its auth dialog
+  Vpn,
 }
 
+/// a field a VPN plugin asks for
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SecretField {
+  pub key: String,
+  /// translated by the plugin
+  pub label: String,
+  /// a password, shown masked
+  pub secret: bool,
+  /// the stored value, to prefill
+  pub value: String,
+}
+
+#[derive(Default)]
 pub struct Secret {
   pub password: String,
   /// only read for `SecretKind::Enterprise`, None keeps the profile's
   pub identity: Option<String>,
+  /// only read for `SecretKind::Vpn`: the answers by `SecretField::key`
+  pub fields: HashMap<String, String>,
 }
 
 /// NetworkManager wants a secret, answer it with `NetworkManager::answer_secret`
 pub struct SecretRequest {
-  /// the SSID, or the profile name for a wired 802.1X connection
+  /// the SSID, or the profile name for a wired 802.1X or VPN connection
   pub name: String,
   pub kind: SecretKind,
   /// the username stored in an 802.1X profile, None when it has to be asked for
   pub identity: Option<String>,
+  /// what a VPN plugin asks for, empty for the other kinds
+  pub fields: Vec<SecretField>,
   /// the previous secret was rejected
   pub retry: bool,
   pub(crate) reply: flume::Sender<Secret>,
@@ -71,9 +97,13 @@ enum AgentError {
 
 struct SecretAgent {
   events: flume::Sender<AgentEvent>,
+  /// off in tests, which must not touch the user's keyring
+  keyring: bool,
+  /// running VPN requests, a cancel ends them
+  running: Mutex<HashMap<(OwnedObjectPath, String), flume::Sender<()>>>,
 }
 
-type SettingsMap = HashMap<String, HashMap<String, OwnedValue>>;
+pub(crate) type SettingsMap = HashMap<String, HashMap<String, OwnedValue>>;
 
 #[zbus::interface(name = "org.freedesktop.NetworkManager.SecretAgent")]
 impl SecretAgent {
@@ -88,14 +118,37 @@ impl SecretAgent {
     let kind = match setting_name.as_str() {
       WIFI_SECURITY_SETTING => SecretKind::Psk,
       ENTERPRISE_SETTING => SecretKind::Enterprise,
+      VPN_SETTING => SecretKind::Vpn,
       _ => {
         return Err(AgentError::NoSecrets(format!(
           "{setting_name} is not supported"
         )));
       }
     };
-    if flags & FLAG_ALLOW_INTERACTION == 0 {
-      return Err(AgentError::NoSecrets("interaction not allowed".into()));
+    let retry = flags & FLAG_REQUEST_NEW != 0;
+    let uuid = keyring::string(&connection, "connection", "uuid").unwrap_or_default();
+    let stored = match self.keyring && !retry && !uuid.is_empty() {
+      true => keyring::load(&uuid, &setting_name)
+        .await
+        .log_err()
+        .unwrap_or_default(),
+      false => HashMap::new(),
+    };
+    // a VPN hands stored secrets to its dialog, which knows if they are enough
+    if flags & FLAG_ALLOW_INTERACTION == 0 || (kind != SecretKind::Vpn && !stored.is_empty()) {
+      if stored.is_empty() {
+        return Err(AgentError::NoSecrets("interaction not allowed".into()));
+      }
+      return Ok(reply(&setting_name, stored));
+    }
+    if kind == SecretKind::Vpn {
+      return self
+        .cancelable(connection_path.clone(), setting_name, async {
+          self
+            .vpn_secrets(connection, connection_path, hints, retry, stored)
+            .await
+        })
+        .await;
     }
 
     let psk_key = psk_key(&connection);
@@ -112,32 +165,23 @@ impl SecretAgent {
       .or_else(|| settings.connection.and_then(|connection| connection.id))
       .unwrap_or_default();
 
-    let (reply, answer) = flume::bounded(1);
-    let request = SecretRequest {
-      name,
-      kind,
-      identity,
-      retry: flags & FLAG_REQUEST_NEW != 0,
-      reply,
-      connection: connection_path,
-      setting: setting_name.clone(),
-    };
-    self
-      .events
-      .send_async(AgentEvent::Request(request))
-      .await
-      .map_err(|_| AgentError::UserCanceled("shell is gone".into()))?;
-
-    // the UI drops the request on cancel, closing the channel
-    let secret = answer
-      .recv_async()
-      .await
-      .map_err(|_| AgentError::UserCanceled("canceled".into()))?;
+    let secret = self
+      .ask(SecretRequest {
+        name,
+        kind,
+        identity,
+        fields: Vec::new(),
+        retry,
+        reply: flume::bounded(1).0,
+        connection: connection_path,
+        setting: setting_name.clone(),
+      })
+      .await?;
 
     let password_key = match kind {
       SecretKind::Psk => psk_key.as_str(),
       _ if hints.iter().any(|hint| hint == PRIVATE_KEY_PASSWORD_KEY) => PRIVATE_KEY_PASSWORD_KEY,
-      SecretKind::Enterprise => PASSWORD_KEY,
+      _ => PASSWORD_KEY,
     };
     let mut secrets = HashMap::from([(password_key.to_owned(), owned(secret.password))]);
     if let (SecretKind::Enterprise, Some(identity)) = (kind, secret.identity) {
@@ -147,17 +191,160 @@ impl SecretAgent {
   }
 
   async fn cancel_get_secrets(&self, connection_path: OwnedObjectPath, setting_name: String) {
+    let key = (connection_path, setting_name);
+    if let Some(cancel) = self.running.lock().unwrap().remove(&key) {
+      let _ = cancel.try_send(());
+    }
     let cancel = AgentEvent::Cancel {
-      connection: connection_path,
-      setting: setting_name,
+      connection: key.0,
+      setting: key.1,
     };
     let _ = self.events.send_async(cancel).await;
   }
 
-  // NM stores the returned secrets itself, nothing is agent owned
-  async fn save_secrets(&self, _connection: SettingsMap, _connection_path: OwnedObjectPath) {}
+  // NM keeps the other secrets itself; a keyring failure must not fail NM's save
+  async fn save_secrets(&self, connection: SettingsMap, _connection_path: OwnedObjectPath) {
+    if self.keyring {
+      keyring::save(&connection).await.log_err().ok();
+    }
+  }
 
-  async fn delete_secrets(&self, _connection: SettingsMap, _connection_path: OwnedObjectPath) {}
+  async fn delete_secrets(&self, connection: SettingsMap, _connection_path: OwnedObjectPath) {
+    if self.keyring {
+      keyring::delete(&connection).await.log_err().ok();
+    }
+  }
+}
+
+impl SecretAgent {
+  fn new(events: flume::Sender<AgentEvent>, keyring: bool) -> Self {
+    Self {
+      events,
+      keyring,
+      running: Mutex::default(),
+    }
+  }
+
+  /// shows `request` in the shell and waits for the answer
+  async fn ask(&self, mut request: SecretRequest) -> Result<Secret, AgentError> {
+    let (reply, answer) = flume::bounded(1);
+    request.reply = reply;
+    self
+      .events
+      .send_async(AgentEvent::Request(request))
+      .await
+      .map_err(|_| AgentError::UserCanceled("shell is gone".into()))?;
+    // the UI drops the request on cancel, closing the channel
+    answer
+      .recv_async()
+      .await
+      .map_err(|_| AgentError::UserCanceled("canceled".into()))
+  }
+
+  /// runs `work` until NM cancels the request, dropping it then kills a running dialog
+  async fn cancelable(
+    &self,
+    connection: OwnedObjectPath,
+    setting: String,
+    work: impl Future<Output = Result<SettingsMap, AgentError>>,
+  ) -> Result<SettingsMap, AgentError> {
+    let key = (connection, setting);
+    let (cancel, canceled) = flume::bounded(1);
+    self
+      .running
+      .lock()
+      .unwrap()
+      .insert(key.clone(), cancel.clone());
+    let result = future::or(work, async {
+      let _ = canceled.recv_async().await;
+      Err(AgentError::UserCanceled("canceled".into()))
+    })
+    .await;
+    let mut running = self.running.lock().unwrap();
+    // a newer request for the same setting may have replaced this one
+    if running.get(&key).is_some_and(|c| c.same_channel(&cancel)) {
+      running.remove(&key);
+    }
+    result
+  }
+
+  async fn vpn_secrets(
+    &self,
+    connection: SettingsMap,
+    connection_path: OwnedObjectPath,
+    hints: Vec<String>,
+    retry: bool,
+    stored: HashMap<String, String>,
+  ) -> Result<SettingsMap, AgentError> {
+    let service = keyring::string(&connection, VPN_SETTING, "service-type").unwrap_or_default();
+    let plugin = vpn::plugin(&service)
+      .ok_or_else(|| AgentError::NoSecrets(format!("no VPN plugin for {service:?}")))?;
+    let uuid = keyring::string(&connection, "connection", "uuid").unwrap_or_default();
+    let name = keyring::string(&connection, "connection", "id").unwrap_or_default();
+    let data = vpn_dict(&connection, "data");
+    let mut secrets = vpn_dict(&connection, "secrets");
+    secrets.extend(stored);
+    let request = vpn::Request {
+      uuid: &uuid,
+      name: &name,
+      service: &service,
+      hints: &hints,
+      retry,
+      data: &data,
+      secrets: &secrets,
+    };
+    let ui = match vpn::run(&plugin, request).await {
+      Ok(Reply::Secrets(secrets)) => return Ok(reply(VPN_SETTING, secrets)),
+      Ok(Reply::Ui(ui)) => ui,
+      Err(e) => return Err(AgentError::UserCanceled(format!("{e:#}"))),
+    };
+
+    // external UI mode: corona asks, the dialog only described what
+    let fields: Vec<_> = ui
+      .iter()
+      .filter(|secret| secret.should_ask)
+      .map(|secret| SecretField {
+        key: secret.key.clone(),
+        label: secret.label.clone(),
+        secret: secret.is_secret,
+        value: secret.value.clone(),
+      })
+      .collect();
+    let mut answers = match fields.is_empty() {
+      true => HashMap::new(),
+      false => {
+        let request = SecretRequest {
+          name,
+          kind: SecretKind::Vpn,
+          identity: None,
+          fields,
+          retry,
+          reply: flume::bounded(1).0,
+          connection: connection_path,
+          setting: VPN_SETTING.into(),
+        };
+        self.ask(request).await?.fields
+      }
+    };
+    let secrets = ui
+      .into_iter()
+      .filter(|secret| secret.is_secret || secret.should_ask)
+      .map(|secret| {
+        let value = answers.remove(&secret.key).unwrap_or(secret.value);
+        (secret.key, value)
+      })
+      .collect();
+    Ok(reply(VPN_SETTING, secrets))
+  }
+}
+
+/// the answer NM expects: VPN secrets go into one `secrets` dict
+fn reply(setting: &str, secrets: HashMap<String, String>) -> SettingsMap {
+  let values = match setting {
+    VPN_SETTING => HashMap::from([("secrets".to_owned(), owned_dict(secrets))]),
+    _ => secrets.into_iter().map(|(k, v)| (k, owned(v))).collect(),
+  };
+  HashMap::from([(setting.to_owned(), values)])
 }
 
 /// the key the wifi password goes to, WEP and LEAP profiles don't use `psk`
@@ -193,9 +380,11 @@ pub(crate) async fn register(
   let name = NetworkManagerProxy::DESTINATION.clone().unwrap();
   let mut restarts = MessageStream::for_match_rule(owner_changed(&name)?, conn, None).await?;
   let (events, rx) = flume::unbounded();
+  // tests run against a mock NM on a private bus, never the user's keyring
+  let keyring = !cfg!(test);
   conn
     .object_server()
-    .at(AGENT_PATH, SecretAgent { events })
+    .at(AGENT_PATH, SecretAgent::new(events, keyring))
     .await?;
   // NM may not be up yet: the loop below registers once it is
   register_with_nm(conn).await.log_err().ok();
@@ -219,7 +408,7 @@ pub(crate) async fn register(
 async fn register_with_nm(conn: &Connection) -> Result<()> {
   AgentManagerProxy::new(conn)
     .await?
-    .register(AGENT_ID)
+    .register_with_capabilities(AGENT_ID, CAPABILITY_VPN_HINTS)
     .await?;
   Ok(())
 }
@@ -258,7 +447,7 @@ mod tests {
     answer: impl FnOnce(SecretRequest) + Send + 'static,
   ) -> Result<SettingsMap, AgentError> {
     let (events, received) = flume::unbounded();
-    let agent = SecretAgent { events };
+    let agent = SecretAgent::new(events, false);
     let answering = std::thread::spawn(move || {
       if let Ok(AgentEvent::Request(request)) = received.recv() {
         answer(request);
@@ -280,6 +469,7 @@ mod tests {
     Secret {
       password: password.into(),
       identity: identity.map(Into::into),
+      ..Default::default()
     }
   }
 
@@ -458,11 +648,19 @@ mod tests {
 
   #[test]
   fn refusals() {
-    let error = ask(wifi(b"x"), "vpn", vec![], FLAG_ALLOW_INTERACTION, |_| {
+    let error = ask(wifi(b"x"), "gsm", vec![], FLAG_ALLOW_INTERACTION, |_| {
       panic!("not asked")
     })
     .unwrap_err();
-    assert!(matches!(error, AgentError::NoSecrets(ref m) if m == "vpn is not supported"));
+    assert!(matches!(error, AgentError::NoSecrets(ref m) if m == "gsm is not supported"));
+    // a VPN without a plugin
+    let mut vpn = settings(&[(VPN_SETTING, "service-type", "org.example.none".into())]);
+    vpn.extend(wifi(b"x"));
+    let error = ask(vpn, VPN_SETTING, vec![], FLAG_ALLOW_INTERACTION, |_| {
+      panic!("not asked")
+    })
+    .unwrap_err();
+    assert!(matches!(error, AgentError::NoSecrets(ref m) if m.contains("org.example.none")));
     let error = ask(wifi(b"x"), WIFI_SECURITY_SETTING, vec![], 0, |_| {
       panic!("not asked")
     })
@@ -484,7 +682,7 @@ mod tests {
   fn without_a_shell() {
     let (events, received) = flume::unbounded();
     drop(received);
-    let agent = SecretAgent { events };
+    let agent = SecretAgent::new(events, false);
     let error = block_on(agent.get_secrets(
       wifi(b"x"),
       OwnedObjectPath::default(),
@@ -499,13 +697,31 @@ mod tests {
   #[test]
   fn cancel_and_storage() {
     let (events, received) = flume::unbounded();
-    let agent = SecretAgent { events };
+    let agent = SecretAgent::new(events, false);
     block_on(agent.cancel_get_secrets(OwnedObjectPath::default(), WIFI_SECURITY_SETTING.into()));
     assert!(matches!(
       received.try_recv(),
       Ok(AgentEvent::Cancel { setting, .. }) if setting == WIFI_SECURITY_SETTING
     ));
-    // nothing is stored by the agent
+    // a running VPN request ends on cancel, the next one runs again
+    let path = OwnedObjectPath::try_from("/x/1").unwrap();
+    let pending = agent.cancelable(path.clone(), VPN_SETTING.into(), future::pending());
+    let cancel = async {
+      while agent.running.lock().unwrap().is_empty() {
+        futures_lite::future::yield_now().await;
+      }
+      agent
+        .cancel_get_secrets(path.clone(), VPN_SETTING.into())
+        .await;
+    };
+    let (result, ()) = block_on(future::zip(pending, cancel));
+    assert!(matches!(result, Err(AgentError::UserCanceled(_))));
+    assert!(agent.running.lock().unwrap().is_empty());
+    let done =
+      block_on(agent.cancelable(path, VPN_SETTING.into(), async { Ok(SettingsMap::new()) }));
+    assert!(done.is_ok() && agent.running.lock().unwrap().is_empty());
+    while received.try_recv().is_ok() {}
+    // the keyring is off in tests: nothing reaches the shell
     block_on(agent.save_secrets(SettingsMap::new(), OwnedObjectPath::default()));
     block_on(agent.delete_secrets(SettingsMap::new(), OwnedObjectPath::default()));
     assert!(received.is_empty());

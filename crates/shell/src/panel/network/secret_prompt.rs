@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use corona_components::components::{input::on_enter, modal::Dialog};
 use corona_network_manager::{NetworkManagerExt, Secret, SecretKind};
 use gpui_kit::{
@@ -13,8 +15,8 @@ use rust_i18n::t;
 use zbus::zvariant::OwnedObjectPath;
 
 pub struct SecretPrompt {
-  password: Entity<InputState>,
-  identity: Option<Entity<InputState>>,
+  /// by key: `identity` and `password`, or a VPN's field keys; masked ones get a mask toggle
+  inputs: Vec<(String, bool, Entity<InputState>)>,
   /// the request it was built for, a newer one replacing it gets a fresh prompt
   connection: OwnedObjectPath,
   setting: String,
@@ -35,22 +37,49 @@ impl NetworkPanel {
       return;
     }
     let (connection, setting) = (request.connection.clone(), request.setting.clone());
-    let identity = (request.kind == SecretKind::Enterprise && request.identity.is_none())
-      .then(|| cx.new(|cx| InputState::new(window, cx).placeholder(t!("app.network.username"))));
-    let password = cx.new(|cx| {
-      InputState::new(window, cx)
-        .masked(true)
-        .placeholder(t!("app.network.password"))
-    });
-    password.update(cx, |input, cx| input.focus(window, cx));
-    let submit = identity
+    let mut fields: Vec<(String, String, bool, String)> = match request.kind {
+      SecretKind::Vpn => request
+        .fields
+        .iter()
+        .map(|f| (f.key.clone(), f.label.clone(), f.secret, f.value.clone()))
+        .collect(),
+      _ => vec![(
+        "password".into(),
+        t!("app.network.password").into(),
+        true,
+        String::new(),
+      )],
+    };
+    if request.kind == SecretKind::Enterprise && request.identity.is_none() {
+      let label = t!("app.network.username").into();
+      fields.insert(0, ("identity".into(), label, false, String::new()));
+    }
+    let inputs: Vec<_> = fields
+      .into_iter()
+      .map(|(key, label, masked, value)| {
+        let input = cx.new(|cx| {
+          InputState::new(window, cx)
+            .masked(masked)
+            .placeholder(label)
+            .default_value(value)
+        });
+        (key, masked, input)
+      })
+      .collect();
+    // the first empty field, the stored ones are prefilled
+    let focus = inputs
       .iter()
-      .chain([&password])
-      .map(|input| on_enter(input, window, cx, Self::submit_secret))
+      .find(|(_, _, input)| input.read(cx).value().is_empty())
+      .or(inputs.first());
+    if let Some((_, _, input)) = focus {
+      input.update(cx, |input, cx| input.focus(window, cx));
+    }
+    let submit = inputs
+      .iter()
+      .map(|(_, _, input)| on_enter(input, window, cx, Self::submit_secret))
       .collect();
     self.secret_prompt = Some(SecretPrompt {
-      password,
-      identity,
+      inputs,
       connection,
       setting,
       _submit: submit,
@@ -61,12 +90,21 @@ impl NetworkPanel {
     let Some(prompt) = &self.secret_prompt else {
       return;
     };
-    let secret = Secret {
-      password: prompt.password.read(cx).value().to_string(),
-      identity: prompt
-        .identity
-        .as_ref()
-        .map(|i| i.read(cx).value().to_string()),
+    let mut fields: HashMap<String, String> = prompt
+      .inputs
+      .iter()
+      .map(|(key, _, input)| (key.clone(), input.read(cx).value().to_string()))
+      .collect();
+    let secret = match cx.network_manager().secret_request(cx).map(|r| r.kind) {
+      Some(SecretKind::Vpn) => Secret {
+        fields,
+        ..Default::default()
+      },
+      _ => Secret {
+        password: fields.remove("password").unwrap_or_default(),
+        identity: fields.remove("identity"),
+        ..Default::default()
+      },
     };
     cx.network_manager().clone().answer_secret(cx, Some(secret));
   }
@@ -89,10 +127,11 @@ impl NetworkPanel {
             .child(t!("app.network.wrong_password")),
         )
       })
-      .when_some(prompt.identity.as_ref(), |d, identity| {
-        d.child(Input::new(identity).small())
-      })
-      .child(Input::new(&prompt.password).mask_toggle().small())
+      .children(prompt.inputs.iter().map(|(_, masked, input)| {
+        Input::new(input)
+          .when(*masked, |input| input.mask_toggle())
+          .small()
+      }))
       .confirm(
         t!("app.common.connect"),
         false,

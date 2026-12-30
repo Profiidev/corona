@@ -614,6 +614,15 @@ impl AgentManager {
     world.calls.push(format!("Register {identifier}"));
     world.agent = Some((sender, identifier));
   }
+
+  fn register_with_capabilities(
+    &self,
+    #[zbus(header)] header: Header<'_>,
+    identifier: String,
+    _capabilities: u32,
+  ) {
+    self.register(header, identifier);
+  }
 }
 
 pub(crate) struct MockNm {
