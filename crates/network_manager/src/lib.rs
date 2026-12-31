@@ -832,12 +832,12 @@ mod tests {
       assert_eq!(
         vpns,
         [
+          ("wg0", VpnKind::WireGuard, ActiveConnectionState::Activating),
           (
             "Office VPN",
             VpnKind::Plugin,
             ActiveConnectionState::Deactivated
           ),
-          ("wg0", VpnKind::WireGuard, ActiveConnectionState::Activating),
         ]
       );
       assert!(nm.wifi_failure(cx).is_none() && nm.secret_request(cx).is_none());

@@ -45,6 +45,8 @@ pub struct Vpn {
   pub name: String,
   pub kind: VpnKind,
   pub state: ActiveConnectionState,
+  /// when NM last activated it, unix seconds, 0: never
+  pub last_used: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]

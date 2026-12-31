@@ -417,6 +417,7 @@ mod fixture {
       name: name.into(),
       kind,
       state,
+      last_used: 0,
     }
   }
 
