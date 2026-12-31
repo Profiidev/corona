@@ -705,6 +705,7 @@ mod tests {
           name: "work".into(),
           kind,
           state,
+          last_used: 0,
         };
         let json = json(Vpn::from(&vpn));
         assert_eq!(json["kind"], kind_name);

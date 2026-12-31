@@ -153,6 +153,7 @@ pub async fn snapshot(conn: &Connection) -> Result<Snapshot> {
       interfaces.push(i);
     }
   }
+  sort_interfaces(&mut interfaces);
 
   let primary_path = nm.primary_connection().await?;
   // the primary connection can deactivate meanwhile, the activated interfaces stand in for it
@@ -365,10 +366,36 @@ async fn vpns(conn: &Connection, nm: &NetworkManager<'_>) -> Result<Vec<Vpn>> {
       uuid,
       name,
       kind,
+      last_used: connection.timestamp.unwrap_or_default(),
     });
   }
-  vpns.sort_by(|a, b| a.name.cmp(&b.name));
+  sort_vpns(&mut vpns);
   Ok(vpns)
+}
+
+/// up or going up or down first, then by last activation, never used last, then by name
+fn sort_vpns(vpns: &mut [Vpn]) {
+  vpns.sort_by(|a, b| {
+    let key = |v: &Vpn| {
+      (
+        matches!(
+          v.state,
+          ActiveConnectionState::Deactivated | ActiveConnectionState::Unknown
+        ),
+        Reverse(v.last_used),
+      )
+    };
+    key(a).cmp(&key(b)).then_with(|| a.name.cmp(&b.name))
+  });
+}
+
+/// connected or changing first, then ready to connect, then unusable; stable, NM order stays
+fn sort_interfaces(interfaces: &mut [Interface]) {
+  interfaces.sort_by_key(|i| match i.state {
+    DeviceState::Disconnected | DeviceState::Failed => 1,
+    DeviceState::Unmanaged | DeviceState::Unavailable | DeviceState::Unknown => 2,
+    _ => 0,
+  });
 }
 
 /// the interface a connected device routes through: Ethernet, wifi, a VPN's tunnel, a bridge,
@@ -597,6 +624,52 @@ mod tests {
     assert_eq!(FailReason::from(53), FailReason::SsidNotFound);
     assert_eq!(FailReason::from(0), FailReason::Other(0));
     assert_eq!(FailReason::from(u32::MAX), FailReason::Other(u32::MAX));
+  }
+
+  #[test]
+  fn vpns_sort_active_then_recent() {
+    let vpn = |name: &str, state, last_used| Vpn {
+      uuid: name.into(),
+      name: name.into(),
+      kind: VpnKind::Plugin,
+      state,
+      last_used,
+    };
+    let mut vpns = [
+      vpn("never-b", ActiveConnectionState::Deactivated, 0),
+      vpn("never-a", ActiveConnectionState::Deactivated, 0),
+      vpn("old", ActiveConnectionState::Deactivated, 10),
+      vpn("recent", ActiveConnectionState::Deactivated, 20),
+      vpn("up", ActiveConnectionState::Activated, 5),
+      vpn("going", ActiveConnectionState::Activating, 0),
+    ];
+    sort_vpns(&mut vpns);
+    let names: Vec<_> = vpns.iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(
+      names,
+      ["up", "going", "recent", "old", "never-a", "never-b"]
+    );
+  }
+
+  #[test]
+  fn interfaces_sort_connected_first() {
+    let interface = |name: &str, state| Interface {
+      path: OwnedObjectPath::default(),
+      name: name.into(),
+      ip: None,
+      kind: InterfaceType::Wired,
+      state,
+    };
+    let mut interfaces = [
+      interface("unmanaged", DeviceState::Unmanaged),
+      interface("down", DeviceState::Disconnected),
+      interface("up", DeviceState::Activated),
+      interface("failed", DeviceState::Failed),
+      interface("connecting", DeviceState::IpConfig),
+    ];
+    sort_interfaces(&mut interfaces);
+    let names: Vec<_> = interfaces.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(names, ["up", "connecting", "down", "failed", "unmanaged"]);
   }
 
   #[test]
