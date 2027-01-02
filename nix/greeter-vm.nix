@@ -96,6 +96,14 @@ in
     hyprlandVm
     umbriel
   ];
+  # start-umbriel runs umbriel.service, but the package keeps its user units in
+  # share/systemd/user where NixOS does not look
+  systemd.packages = [
+    (pkgs.runCommand "umbriel-user-units" { } ''
+      mkdir -p $out/lib/systemd
+      ln -s ${umbriel}/share/systemd/user $out/lib/systemd/user
+    '')
+  ];
   # Umbriel as a session needs it too, see services.corona-greeter.environment
   environment.sessionVariables.WLR_RENDERER_ALLOW_SOFTWARE = "1";
 
