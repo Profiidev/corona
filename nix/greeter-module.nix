@@ -199,7 +199,9 @@ in
       description = ''
         Session ids (desktop file names) whose compositor loads
         {option}`services.corona-greeter.hyprlandPlugin`: corona-login waits
-        longer for them to take the screen. Others start after a short probe.
+        longer for them to take the screen. Umbriel sessions (DesktopNames
+        Umbriel) speak the handoff natively and need no entry. Others start
+        after a short probe.
       '';
     };
 

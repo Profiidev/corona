@@ -90,8 +90,14 @@ in
   };
 
   programs.hyprland.enable = true;
-  # only the session with the handoff plugin and black background
-  services.displayManager.sessionPackages = lib.mkForce [ hyprlandVm ];
+  # the two sessions that speak the handoff: Hyprland through the plugin (with a black
+  # background), Umbriel natively
+  services.displayManager.sessionPackages = lib.mkForce [
+    hyprlandVm
+    umbriel
+  ];
+  # Umbriel as a session needs it too, see services.corona-greeter.environment
+  environment.sessionVariables.WLR_RENDERER_ALLOW_SOFTWARE = "1";
 
   users.users.test = {
     isNormalUser = true;

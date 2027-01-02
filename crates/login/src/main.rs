@@ -47,6 +47,15 @@ extern "C" fn stop(_: libc::c_int) {
   STOP.store(true, Ordering::Relaxed);
 }
 
+/// Umbriel speaks the handoff itself, so its sessions need no listing
+fn native(session: &Session) -> bool {
+  session.env.iter().any(|var| {
+    var
+      .strip_prefix("XDG_CURRENT_DESKTOP=")
+      .is_some_and(|names| names.split(':').any(|name| name == "Umbriel"))
+  })
+}
+
 fn main() -> ExitCode {
   tracing_subscriber::fmt()
     .without_time()
@@ -438,7 +447,7 @@ impl Manager {
       desktop.worker.open()?;
       vt::activate(self.config.vt, vt)?;
       desktop.worker.launch()?;
-      let speaks = self.config.handoff_sessions.contains(&session.id);
+      let speaks = self.config.handoff_sessions.contains(&session.id) || native(&session);
       let wait = Duration::from_secs(if speaks { 15 } else { 4 });
       match desktop
         ._handoff
@@ -589,4 +598,26 @@ fn lock() -> Result<File> {
   rustix::fs::flock(&file, rustix::fs::FlockOperation::NonBlockingLockExclusive)
     .context("another corona-login runs")?;
   Ok(file)
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn session(desktops: &str) -> Session {
+    Session {
+      id: "s".into(),
+      name: "S".into(),
+      cmd: vec![],
+      env: vec![format!("XDG_CURRENT_DESKTOP={desktops}")],
+    }
+  }
+
+  #[test]
+  fn umbriel_sessions_speak_the_handoff() {
+    assert!(native(&session("Umbriel")));
+    assert!(native(&session("wlroots:Umbriel")));
+    assert!(!native(&session("Hyprland")));
+    assert!(!native(&session("UmbrielX")));
+  }
 }
