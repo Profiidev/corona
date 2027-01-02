@@ -102,6 +102,100 @@ cups-pk-helper and SANE. Network SANE scanners go in the backend config, for exa
 `hardware.sane.extraConfig.xerox_mfp = "tcp <ip>";`. Log in again after enabling SANE so its
 environment variables are set.
 
+### Login greeter
+
+On NixOS, `nixosModules.greeter` replaces the display manager with `corona-login`. It shows the
+Corona greeter under Umbriel on tty1 and starts each login on the next free VT. The greeter's
+picture stays on screen until the desktop draws its own, so there is no black frame between them.
+
+Umbriel needs login mode (1.3.1 or newer), which nixpkgs does not have yet. Take it from Pollen:
+
+```nix
+inputs.pollen = {
+  url = "github:noctalia-dev/pollen/fe7a193263cbf1936f80a5bbdb634c176828195b";
+  inputs.nixpkgs.follows = "nixpkgs";
+};
+```
+
+```nix
+{ inputs, pkgs, ... }:
+{
+  imports = [ inputs.corona.nixosModules.greeter ];
+
+  services.corona-greeter = {
+    enable = true;
+    umbriel = inputs.pollen.packages.${pkgs.system}.umbriel;
+    background = "#000000"; # the default; used where there is no wallpaper
+    # wallpaper = ./wall.png;
+    # keyring = "gnome"; # or "oo7", "none"; "system" follows the login PAM service
+  };
+}
+```
+
+Remove greetd or any other display manager. Keep a second way in, such as SSH, until the first
+login works.
+
+#### Hyprland session
+
+Hyprland takes over the screen through the `corona-handoff` plugin. The plugin loads only into
+the exact Hyprland build it was built against, and the module builds it against
+`programs.hyprland.package`. If home-manager sets another Hyprland package, use the same one in
+both places.
+
+1. List the session by its desktop file name. That is `hyprland`, or `hyprland-uwsm` with
+   `programs.hyprland.withUWSM = true`:
+
+   ```nix
+   services.corona-greeter.handoffSessions = [ "hyprland" ];
+   ```
+
+2. Load the plugin. With home-manager:
+
+   ```nix
+   wayland.windowManager.hyprland.plugins = [ osConfig.services.corona-greeter.hyprlandPlugin ];
+   ```
+
+   Or in your config, with the plugin's store path:
+
+   ```lua
+   hl.plugin.load("/nix/store/...-corona-handoff-0.1.0/lib/libcorona-handoff.so")
+   ```
+
+3. Set Hyprland's background to the greeter's `background`. Hyprland shows it in the frames
+   before the plugin draws, and in sessions without the plugin:
+
+   ```lua
+   hl.config({ misc = { background_color = 0xff000000, force_default_wallpaper = 0 } })
+   ```
+
+The plugin also shows the greeter's picture on logout. That part is a prototype: if Hyprland
+hangs on exit, remove the plugin. Login then still works, with a short black frame.
+
+#### Umbriel session
+
+Umbriel takes over the screen by itself, so its sessions need no `handoffSessions` entry and no
+plugin. Add the session. Its package keeps the user units that `start-umbriel` runs in
+`share/systemd/user`, where NixOS does not look, so link them:
+
+```nix
+{ inputs, pkgs, ... }:
+let
+  umbriel = inputs.pollen.packages.${pkgs.system}.umbriel;
+in
+{
+  services.displayManager.sessionPackages = [ umbriel ];
+  systemd.packages = [
+    (pkgs.runCommand "umbriel-user-units" { } ''
+      mkdir -p $out/lib/systemd
+      ln -s ${umbriel}/share/systemd/user $out/lib/systemd/user
+    '')
+  ];
+}
+```
+
+Both sessions can be installed at the same time. The greeter lists every session and remembers
+the last one.
+
 ## Development
 
 ### Gpui-pre update
