@@ -259,6 +259,11 @@ impl AuthScreen {
     self.input.read(cx).focus_handle(cx)
   }
 
+  /// The user picked in the carousel
+  pub fn user(&self) -> Option<&str> {
+    self.users.get(self.selected).map(|u| u.name.as_ref())
+  }
+
   /// Shows the reader's state next to the password
   pub fn with_fingerprint(mut self, state: Entity<Fingerprint>, cx: &mut Context<Self>) -> Self {
     cx.observe(&state, |_, _, cx| cx.notify()).detach();

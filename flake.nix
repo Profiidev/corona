@@ -14,6 +14,11 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
+    # only for the greeter VM: Umbriel's login mode is not in nixpkgs yet
+    pollen = {
+      url = "github:noctalia-dev/pollen/fe7a193263cbf1936f80a5bbdb634c176828195b";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =
@@ -62,6 +67,7 @@
 
       nixosConfigurations.greeter-vm = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
+        specialArgs.umbriel = self.inputs.pollen.packages.x86_64-linux.umbriel;
         modules = [
           self.nixosModules.greeter
           ./nix/greeter-vm.nix

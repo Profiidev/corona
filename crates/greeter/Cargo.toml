@@ -1,6 +1,6 @@
 [package]
 name = "corona_greeter"
-description = "greetd greeter built on the Corona shell"
+description = "Login screen built on the Corona shell, run by corona-login under Umbriel"
 version.workspace = true
 edition.workspace = true
 repository.workspace = true
@@ -22,10 +22,12 @@ tracing.workspace = true
 rust-i18n.workspace = true
 zbus.workspace = true
 tracing-subscriber.workspace = true
-greetd_ipc.workspace = true
-freedesktop-desktop-entry.workspace = true
-wayland-client.workspace = true
-wayland-protocols = { workspace = true, features = ["unstable"] }
+corona_login_ipc.workspace = true
+flume.workspace = true
+# debug builds read gpui-kit's icons from ~/.cargo at runtime otherwise, which the
+# greeter user and test VMs can't reach
+rust-embed = { version = "8", features = ["debug-embed"] }
 
 [dev-dependencies]
 tempfile.workspace = true
+gpui-kit = { workspace = true, features = ["test-support"] }
