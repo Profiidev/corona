@@ -5,62 +5,52 @@
 }:
 
 let
-  command =
-    modules:
-    let
-      vm = self.nixosConfigurations.greeter-vm.extendModules { inherit modules; };
-      cmd = vm.config.services.greetd.settings.default_session.command;
-    in
-    {
-      # only the script needs building, not cage and the rest
-      env = builtins.unsafeDiscardStringContext cmd;
-      # match drops the context that builds it, so take it back from the command
-      script = builtins.appendContext (builtins.head (builtins.match ".* -- ([^ ]*)" cmd)) {
-        ${
-          lib.findFirst (lib.hasSuffix "-corona-greeter.drv") null (
-            builtins.attrNames (builtins.getContext cmd)
-          )
-        } =
-          {
-            outputs = [ "out" ];
-          };
-      };
-    };
+  vm = modules: (self.nixosConfigurations.greeter-vm.extendModules { inherit modules; }).config;
 
-  configured = command [
+  configured = vm [
     {
       services.corona-greeter = {
-        outputs = {
-          eDP-1.position = "2560,0";
-          DP-4.position = "0,0";
-        };
         keyboard = {
           layout = "de,us";
           variant = "";
           options = "grp:alt_shift_toggle";
         };
+        settings.monitor = "DP-4";
+        keyring = "oo7";
       };
     }
   ];
-  plain = command [ ];
+  etc = configured.environment.etc;
+  pam = name: pkgs.writeText name configured.security.pam.services.${name}.text;
+
+  # nixpkgs' Umbriel has no login mode yet
+  old = vm [ { services.corona-greeter.umbriel = lib.mkForce pkgs.umbriel; } ];
+  refused = builtins.filter (a: !a.assertion) old.assertions;
 in
+assert lib.assertMsg (
+  builtins.length refused == 1 && lib.hasInfix "no login mode" (builtins.head refused).message
+) "an Umbriel without login mode must be refused";
+assert lib.assertMsg (
+  configured.systemd.services.corona-login.aliases == [ "display-manager.service" ]
+) "corona-login is the display manager";
 pkgs.runCommand "greeter-module-check" { } ''
   set -eu
-  has() { grep -qF -- "$2" "$1" || { echo "missing in $1: $2"; exit 1; }; }
+  has() { grep -qF -- "$2" "$1" || { echo "missing in $1: $2"; cat "$1"; exit 1; }; }
   lacks() { ! grep -qF -- "$2" "$1" || { echo "unexpected in $1: $2"; exit 1; }; }
 
-  echo ${lib.escapeShellArg configured.env} > configured
-  has configured "XKB_DEFAULT_LAYOUT=de,us"
-  has configured "XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle"
+  config=${etc."corona-login/config.toml".source}
+  has $config 'XKB_DEFAULT_LAYOUT = "de,us"'
+  has $config 'XKB_DEFAULT_OPTIONS = "grp:alt_shift_toggle"'
   # empty ones are left to xkbcommon
-  lacks configured "XKB_DEFAULT_VARIANT"
+  lacks $config "XKB_DEFAULT_VARIANT"
+  has $config 'monitor = "DP-4"'
+  has $config 'background = "#000000"'
+  has $config 'handoff_sessions = ["hyprland-vm"]'
+  has $config '/bin/umbriel"'
 
-  has ${configured.script} "--output DP-4 --pos 0,0 || true"
-  has ${configured.script} "--output eDP-1 --pos 2560,0 || true"
-  # the greeter starts after the layout, replacing the script
-  tail -n 2 ${configured.script} | grep -q "^exec .*corona_greeter$"
-
-  lacks ${plain.script} "wlr-randr"
-  has ${plain.script} "exec "
+  has ${pam "corona-login"} pam_oo7
+  has ${pam "corona-login"} pam_systemd
+  lacks ${pam "corona-login"} pam_fprintd
+  has ${pam "corona-login-greeter"} pam_systemd
   touch $out
 ''
