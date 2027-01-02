@@ -1,4 +1,5 @@
 use std::{
+  collections::BTreeMap,
   fs,
   io::ErrorKind,
   path::{Path, PathBuf},
@@ -10,17 +11,12 @@ use serde::Deserialize;
 
 const DIR: &str = "corona-greeter";
 
-/// `~/.config/corona-greeter/config.toml` of the user the greeter runs as
-pub fn config_file() -> Option<PathBuf> {
-  Some(dirs::config_dir()?.join(DIR).join("config.toml"))
-}
-
 /// `~/.local/state/corona-greeter/<name>`, like `last-session` or `last-user`
 pub fn state_file(name: &str) -> Option<PathBuf> {
   Some(dirs::state_dir()?.join(DIR).join(name))
 }
 
-#[derive(Deserialize, Debug, Default, PartialEq)]
+#[derive(Deserialize, Debug, Default, PartialEq, Clone)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
   /// Like the shell's `[theme]`
@@ -28,14 +24,29 @@ pub struct Config {
   /// Like `de`, over `LANG`
   pub language: Option<String>,
   /// The monitor showing the login, like `DP-1`. Unset or disconnected: the
-  /// leftmost
+  /// first
   pub monitor: Option<String>,
+  /// Behind the login on every output without its own
+  pub wallpaper: Option<PathBuf>,
+  /// Per output, by connector name
+  pub wallpapers: BTreeMap<String, PathBuf>,
+  /// `#rrggbb` where no wallpaper is set, the handoff frame's too
+  pub background: Option<String>,
 }
 
-/// The defaults without a file
+/// corona-login's file, the greeter's part of it
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct File {
+  greeter: Config,
+}
+
+/// The `[greeter]` table of [`corona_login_ipc::CONFIG_PATH`], the defaults without a file
 pub fn read(path: &Path) -> Result<Config> {
   match fs::read_to_string(path) {
-    Ok(text) => toml::from_str(&text).with_context(|| format!("bad {}", path.display())),
+    Ok(text) => toml::from_str::<File>(&text)
+      .map(|file| file.greeter)
+      .with_context(|| format!("bad {}", path.display())),
     Err(e) if e.kind() == ErrorKind::NotFound => Ok(Config::default()),
     Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
   }
@@ -65,17 +76,18 @@ mod tests {
 
     fs::write(
       &path,
-      "language = \"de\"\nmonitor = \"DP-1\"\n[theme]\nname = \"Catppuccin Mocha\"\n",
+      "[login]\numbriel = \"/u\"\n[greeter]\nlanguage = \"de\"\nmonitor = \"DP-1\"\nwallpapers = { DP-1 = \"/w.png\" }\n[greeter.theme]\nname = \"Catppuccin Mocha\"\n",
     )
     .unwrap();
     let config = read(&path).unwrap();
     assert_eq!(config.language.as_deref(), Some("de"));
     assert_eq!(config.monitor.as_deref(), Some("DP-1"));
+    assert_eq!(config.wallpapers["DP-1"], Path::new("/w.png"));
     assert_eq!(config.theme.name, "Catppuccin Mocha");
     // the rest of the theme keeps its defaults
     assert_eq!(config.theme.font_scale, ThemeConfig::default().font_scale);
 
-    fs::write(&path, "langauge = \"de\"").unwrap();
+    fs::write(&path, "[greeter]\nlangauge = \"de\"").unwrap();
     assert!(read(&path).is_err());
   }
 
