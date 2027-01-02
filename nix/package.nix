@@ -48,13 +48,15 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   src = ./..;
 
-  cargoHash = "sha256-y9bXlZjao1vm2ops2AjMgdEFlEIzAPitBTU4mKDt4Ug=";
+  cargoHash = "sha256-b8kHDSGAE+TiMmLRfOO3nbgPv5lxnxrr4zgWberZCcU=";
 
   cargoBuildFlags = [
     "--package"
     "corona"
     "--package"
     "corona_greeter"
+    "--package"
+    "corona_login"
   ];
 
   nativeBuildInputs = [

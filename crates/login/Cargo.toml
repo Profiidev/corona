@@ -1,0 +1,35 @@
+[package]
+name = "corona_login"
+description = "Login manager: runs the Corona greeter under Umbriel and hands the screen to the session"
+version.workspace = true
+edition.workspace = true
+repository.workspace = true
+license.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[[bin]]
+name = "corona-login"
+path = "src/main.rs"
+
+[dependencies]
+corona_login_ipc.workspace = true
+anyhow.workspace = true
+serde.workspace = true
+toml.workspace = true
+libc.workspace = true
+rustix = { workspace = true, features = ["fs", "net", "process", "event"] }
+pam-client.workspace = true
+image = { workspace = true, features = ["jpeg", "webp"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# pam-sys's bindgen must find libclang itself, like in corona_auth
+[build-dependencies]
+bindgen.workspace = true
+
+[lints.cargo]
+unused_dependencies = "allow"

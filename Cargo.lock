@@ -1934,20 +1934,19 @@ dependencies = [
  "anyhow",
  "corona_components",
  "corona_config",
+ "corona_login_ipc",
  "corona_power",
  "corona_utils",
  "dirs 7.0.0",
- "freedesktop-desktop-entry",
+ "flume",
  "gpui-kit",
- "greetd_ipc",
+ "rust-embed",
  "rust-i18n",
  "serde",
  "tempfile",
  "toml 1.2.3+spec-1.1.0",
  "tracing",
  "tracing-subscriber",
- "wayland-client",
- "wayland-protocols",
  "zbus 5.19.0",
 ]
 
@@ -2085,6 +2084,35 @@ dependencies = [
  "tempfile",
  "tracing",
  "zbus 5.19.0",
+]
+
+[[package]]
+name = "corona_login"
+version = "0.1.9"
+dependencies = [
+ "anyhow",
+ "bindgen 0.69.5",
+ "corona_login_ipc",
+ "image",
+ "libc",
+ "pam-client",
+ "rustix",
+ "serde",
+ "tempfile",
+ "toml 1.2.3+spec-1.1.0",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "corona_login_ipc"
+version = "0.1.9"
+dependencies = [
+ "anyhow",
+ "freedesktop-desktop-entry",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -4875,17 +4903,6 @@ checksum = "e20f99e46474f56bd905c56e817ebddcf377a611f94c53ac4649e4d3fa3c0cd0"
 dependencies = [
  "arraydeque",
  "smallvec",
-]
-
-[[package]]
-name = "greetd_ipc"
-version = "0.10.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "700d2e5bfc91a042d1d531b46de245085c6a179debedf149aa97c7ca71492078"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 1.0.69",
 ]
 
 [[package]]

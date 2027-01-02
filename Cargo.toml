@@ -28,6 +28,8 @@ members = [
   "crates/idle",
   "crates/auth",
   "crates/greeter",
+  "crates/login",
+  "crates/login_ipc",
   "crates/launcher",
   "crates/clipboard",
   "crates/udisks",
@@ -61,6 +63,7 @@ corona_ipc = { path = "crates/ipc" }
 corona_js = { path = "crates/js" }
 corona_launcher = { path = "crates/launcher" }
 corona_location = { path = "crates/location" }
+corona_login_ipc = { path = "crates/login_ipc" }
 corona_mpris = { path = "crates/mpris" }
 corona_network_manager = { path = "crates/network_manager" }
 corona_notifications = { path = "crates/notifications" }
@@ -120,7 +123,6 @@ xkbcommon = "0.9.0"
 # D-Bus, desktop, and Linux system integrations
 cpal = { version = "0.18.2", default-features = false, features = ["pipewire"] }
 freedesktop-desktop-entry = "0.8.4"
-greetd_ipc = { version = "0.10.3", features = ["sync-codec"] }
 nvml-wrapper = "0.13.0"
 oo7 = { version = "0.6", default-features = false, features = [
   "async-std",
